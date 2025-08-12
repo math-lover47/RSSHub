@@ -1,0 +1,16 @@
+----------------------
+todo
+<!-- completed -->
+----------------------
+
+Start with a single RSS feed and a CLI command to fetch it
+
+Implement an aggregation mechanism with a background timer
+
+Add a worker pool for parallel feed processing
+
+Use PostgreSQL for storage and configure database migrations
+
+Create a docker-compose.yml file for local development
+
+Finish by testing your application logic

@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY . . 
 
-RUN go build -o main .cmd/rsshub/main.go
+RUN go build -o main .cmd/RSSHub/main.go
 
 EXPOSE 8080
 

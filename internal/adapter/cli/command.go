@@ -28,15 +28,19 @@ func Execute(ctx context.Context) error {
 
 	command := strings.ToLower(os.Args[1])
 
-	// Command-specific flag sets
-	commandFlags := map[string]*flag.FlagSet{
-		"fetch":        flag.NewFlagSet("fetch", flag.ExitOnError),
-		"add":          flag.NewFlagSet("add", flag.ExitOnError),
-		"set-interval": flag.NewFlagSet("set-interval", flag.ExitOnError),
-		"set-workers":  flag.NewFlagSet("set-workers", flag.ExitOnError),
-		"list":         flag.NewFlagSet("list", flag.ExitOnError),
-		"delete":       flag.NewFlagSet("delete", flag.ExitOnError),
-		"articles":     flag.NewFlagSet("articles", flag.ExitOnError),
+	commands := []string{
+		"fetch",
+		"add",
+		"set-interval",
+		"set-workers",
+		"list",
+		"delete",
+		"articles",
+	}
+
+	commandFlags := make(map[string]*flag.FlagSet, len(commands))
+	for _, cmd := range commands {
+		commandFlags[cmd] = flag.NewFlagSet(cmd, flag.ExitOnError)
 	}
 
 	if command == "--help" || command == "-h" || command == "help" {
@@ -52,11 +56,6 @@ func Execute(ctx context.Context) error {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
 	defer db.Close()
-
-	// Run database migrations
-	if err := db.RunMigrations(cfg.MigrationsPath); err != nil {
-		return fmt.Errorf("failed to run migrations: %w", err)
-	}
 
 	// Repositories and services
 	feedRepo := postgres.NewFeedsRepo(db)

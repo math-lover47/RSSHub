@@ -4,9 +4,6 @@ import (
 	"RSSHub/internal/config"
 	"context"
 	"fmt"
-	"io/ioutil"
-	"path/filepath"
-	"strings"
 
 	"github.com/jackc/pgx/v4"
 	"github.com/jackc/pgx/v4/pgxpool"
@@ -55,36 +52,5 @@ func (db *DB) Close() error {
 	if db.Pool != nil {
 		db.Pool.Close()
 	}
-	return nil
-}
-
-// RunMigrations applies all `.up.sql` migration files found in the provided path.
-func (db *DB) RunMigrations(migrationsPath string) error {
-	files, err := ioutil.ReadDir(migrationsPath)
-	if err != nil {
-		return fmt.Errorf("failed to read migrations directory: %w", err)
-	}
-
-	for _, file := range files {
-		// Only process files with `.up.sql` suffix
-		if !strings.HasSuffix(file.Name(), ".up.sql") {
-			continue
-		}
-
-		// Read the migration file content
-		content, err := ioutil.ReadFile(filepath.Join(migrationsPath, file.Name()))
-		if err != nil {
-			return fmt.Errorf("failed to read migration file %s: %w", file.Name(), err)
-		}
-
-		// Execute the migration query
-		_, err = db.Pool.Exec(db.Ctx, string(content))
-		if err != nil {
-			return fmt.Errorf("failed to execute migration %s: %w", file.Name(), err)
-		}
-
-		fmt.Printf("Successfully executed migration: %s\n", file.Name())
-	}
-
 	return nil
 }

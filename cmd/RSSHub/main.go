@@ -1,7 +1,7 @@
 package main
 
 import (
-	"RSSHub/internal/cli"
+	"RSSHub/internal/adapter/cli"
 	"context"
 	"log"
 	"os"

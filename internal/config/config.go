@@ -7,11 +7,8 @@ import (
 )
 
 type Config struct {
-	DB Postgres
-
-	TimerInterval  time.Duration
-	WorkersCount   int
-	MigrationsPath string
+	DB  *Postgres
+	Agg *Aggregator
 }
 
 type Postgres struct {
@@ -22,18 +19,26 @@ type Postgres struct {
 	Name     string
 }
 
+type Aggregator struct {
+	TimerInterval  time.Duration
+	WorkersCount   int
+	MigrationsPath string
+}
+
 func LoadConfig() *Config {
 	return &Config{
-		DB: Postgres{
+		DB: &Postgres{
 			Host:     getEnv("POSTGRES_HOST", "localhost"),
 			Port:     getEnv("POSTGRES_PORT", "5432"),
-			User:     getEnv("POSTGRES_USER", "postgres"),
-			Password: getEnv("POSTGRES_PASSWORD", "changeme"),
+			User:     getEnv("POSTGRES_USER", "admin"),
+			Password: getEnv("POSTGRES_PASSWORD", "admin"),
 			Name:     getEnv("POSTGRES_DBNAME", "rsshub"),
 		},
-		TimerInterval:  parseDuration(getEnv("CLI_APP_TIMER_INTERVAL", "3m"), 3*time.Minute),
-		WorkersCount:   parseInt(getEnv("CLI_APP_WORKERS_COUNT", "3"), 3),
-		MigrationsPath: getEnv("MIGRATIONS_PATH", "./migrations"),
+		Agg: &Aggregator{
+			TimerInterval:  parseDuration(getEnv("CLI_APP_TIMER_INTERVAL", "3m"), 3*time.Minute),
+			WorkersCount:   parseInt(getEnv("CLI_APP_WORKERS_COUNT", "3"), 3),
+			MigrationsPath: getEnv("MIGRATIONS_PATH", "./migrations"),
+		},
 	}
 }
 

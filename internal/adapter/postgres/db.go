@@ -15,11 +15,11 @@ type DB struct {
 }
 
 // NewDB initializes and returns a new DB instance with a connection pool.
-func NewDB(ctx context.Context, p config.Postgres) (*DB, error) {
+func NewDB(ctx context.Context, dbCfg *config.Postgres) (*DB, error) {
 	var pool *pgxpool.Pool
 
 	// Initialize the connection pool
-	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", p.User, p.Password, p.Host, p.Port, p.Name)
+	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", dbCfg.User, dbCfg.Password, dbCfg.Host, dbCfg.Port, dbCfg.Name)
 	var err error
 	pool, err = pgxpool.Connect(ctx, dsn)
 	if err != nil {

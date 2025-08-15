@@ -2,22 +2,56 @@ package cli
 
 import (
 	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
 	"RSSHub/internal/config"
-	"RSSHub/internal/service/aggregator"
 	"context"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
-var aggregatorInstance aggregator.Aggregator
+var aggregatorInstance port.AggregatorIfc
 
-// Global flag set for the common flags
-var commonFlags = struct {
-	cfgFile    string
-	configFlag *string
-}{}
+type commandID int
+
+const (
+	cmdFetch commandID = iota
+	cmdAdd
+	cmdSetInterval
+	cmdSetWorkers
+	cmdList
+	cmdDelete
+	cmdArticles
+)
+
+func validateCommand(command string) (commandID, *flag.FlagSet, error) {
+	commands := []*flag.FlagSet{
+		flag.NewFlagSet("fetch", flag.ExitOnError),
+		flag.NewFlagSet("add", flag.ExitOnError),
+		flag.NewFlagSet("set-interval", flag.ExitOnError),
+		flag.NewFlagSet("set-workers", flag.ExitOnError),
+		flag.NewFlagSet("list", flag.ExitOnError),
+		flag.NewFlagSet("delete", flag.ExitOnError),
+		flag.NewFlagSet("articles", flag.ExitOnError),
+	}
+
+	var cmdIdx commandID = -1
+	var fs *flag.FlagSet
+	for i := range commands {
+		if commands[i].Name() == command {
+			cmdIdx = commandID(i)
+			fs = commands[i]
+			break
+		}
+	}
+	if cmdIdx == -1 {
+		return 0, nil, fmt.Errorf("unknown command: %s", command)
+	}
+	return cmdIdx, fs, nil
+}
 
 func Execute(ctx context.Context) error {
 	// Centralized command parsing
@@ -28,24 +62,14 @@ func Execute(ctx context.Context) error {
 
 	command := strings.ToLower(os.Args[1])
 
-	commands := []string{
-		"fetch",
-		"add",
-		"set-interval",
-		"set-workers",
-		"list",
-		"delete",
-		"articles",
-	}
-
-	commandFlags := make(map[string]*flag.FlagSet, len(commands))
-	for _, cmd := range commands {
-		commandFlags[cmd] = flag.NewFlagSet(cmd, flag.ExitOnError)
-	}
-
 	if command == "--help" || command == "-h" || command == "help" {
 		printHelp()
 		return nil
+	}
+
+	cmdIdx, fs, err := validateCommand(command)
+	if err != nil {
+		return err
 	}
 
 	cfg := config.LoadConfig()
@@ -58,63 +82,97 @@ func Execute(ctx context.Context) error {
 	defer db.Close()
 
 	// Repositories and services
-	feedRepo := postgres.NewFeedsRepo(db)
-	articleRepo := postgres.NewArticlesRepo(db)
-	feedService := aggregator.NewFeedService(feedRepo)
-	articleService := aggregator.NewArticleService(articleRepo)
+	feedsRepo := postgres.NewFeedsRepo(db)
+	articlesRepo := postgres.NewArticlesRepo(db)
+	feedsService := service.NewFeedsService(feedsRepo)
+	articlesService := service.NewArticlesService(articlesRepo)
 
-	// Switch on the command and invoke the corresponding handler
-	switch command {
-	case "fetch":
-		return handleFetch(aggregatorInstance)
-	case "add":
-		return handleAdd(commandFlags["add"], feedService)
-	case "set-interval":
-		return handleSetInterval(commandFlags["set-interval"], aggregatorInstance)
-	case "set-workers":
-		return handleSetWorkers(commandFlags["set-workers"], aggregatorInstance)
-	case "list":
-		return handleList(commandFlags["list"], feedService)
-	case "delete":
-		return handleDelete(commandFlags["delete"], feedService)
-	case "articles":
-		return handleArticles(commandFlags["articles"], articleService)
+	if aggregatorInstance == nil {
+		aggregatorInstance = service.NewAggregator(feedsRepo, articlesRepo, cfg.Agg)
+	}
+
+	// Dispatch based on command ID
+	switch cmdIdx {
+	case cmdFetch:
+		return handleFetch(ctx, aggregatorInstance)
+	case cmdAdd:
+		return handleAdd(ctx, fs, os.Args[2:], feedsService)
+	case cmdSetInterval:
+		return handleSetInterval(ctx, fs, os.Args[2:], aggregatorInstance)
+	case cmdSetWorkers:
+		return handleSetWorkers(ctx, fs, os.Args[2:], aggregatorInstance)
+	case cmdList:
+		return handleList(ctx, fs, os.Args[2:], feedsService)
+	case cmdDelete:
+		return handleDelete(ctx, fs, os.Args[2:], feedsService)
+	case cmdArticles:
+		return handleArticles(ctx, fs, os.Args[2:], articlesService)
 	default:
-		return fmt.Errorf("unknown command: %s", command)
+		return fmt.Errorf("unknown command ID: %d", cmdIdx)
 	}
 }
 
-func handleFetch(aggregator aggregator.Aggregator) error {
+func handleFetch(ctx context.Context, aggregator port.AggregatorIfc) error {
 	// Fetch logic...
+	if err := aggregator.Start(ctx); err != nil {
+		if err.Error() == "aggregator is already running" {
+			fmt.Println("Background process is already running")
+			return nil
+		}
+		return err
+	}
 	return nil
 }
 
-func handleAdd(flagSet *flag.FlagSet, service *aggregator.FeedService) error {
-	// Add feed logic...
+func handleSetInterval(ctx context.Context, fs *flag.FlagSet, args []string, aggregator port.AggregatorIfc) error {
+	if len(args) < 1 {
+		return fmt.Errorf("duration is required")
+	}
+	// interval := fs.String("minutes", "3m", "Fetch interval in minutes")
+	// if err := fs.Parse(args); err != nil {
+	// 	return err
+	// }
+
+	// duration, err := time.ParseDuration(*interval)
+
+	duration, err := time.ParseDuration(args[0])
+	if err != nil {
+		return fmt.Errorf("invalid duration format: %w", err)
+	}
+
+	aggregator.SetInterval(duration)
+
 	return nil
 }
 
-func handleSetInterval(flagSet *flag.FlagSet, aggregator aggregator.Aggregator) error {
-	// Set interval logic...
-	return nil
-}
-
-func handleSetWorkers(flagSet *flag.FlagSet, aggregator aggregator.Aggregator) error {
+func handleSetWorkers(ctx context.Context, fs *flag.FlagSet, args []string, aggregator port.AggregatorIfc) error {
 	// Set workers logic...
 	return nil
 }
 
-func handleList(flagSet *flag.FlagSet, service *aggregator.FeedService) error {
+func handleAdd(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
+	name := fs.String("name", "general", "Feed name")
+	url := fs.String("url", "", "RSS feed URL to add")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := service.AddFeed(*name, *url); err != nil {
+		return err
+	}
+	return nil
+}
+
+func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
 	// List feeds logic...
 	return nil
 }
 
-func handleDelete(flagSet *flag.FlagSet, service *aggregator.FeedService) error {
+func handleDelete(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
 	// Delete feed logic...
 	return nil
 }
 
-func handleArticles(flagSet *flag.FlagSet, service *aggregator.ArticleService) error {
+func handleArticles(ctx context.Context, fs *flag.FlagSet, args []string, service port.ArticlesServiceIfc) error {
 	// Articles logic...
 	return nil
 }

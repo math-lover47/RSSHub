@@ -2,16 +2,21 @@ package cli
 
 import (
 	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/adapter/rss"
 	"RSSHub/internal/app/port"
 	"RSSHub/internal/app/service"
 	"RSSHub/internal/config"
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
+
+const urlSocket = "/tmp/rss.sock"
 
 var aggregatorInstance port.AggregatorIfc
 
@@ -57,7 +62,7 @@ func Execute(ctx context.Context) error {
 	// Centralized command parsing
 	if len(os.Args) < 2 {
 		printHelp()
-		return nil
+		return fmt.Errorf("")
 	}
 
 	command := strings.ToLower(os.Args[1])
@@ -79,7 +84,6 @@ func Execute(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
-	defer db.Close()
 
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
@@ -100,7 +104,7 @@ func Execute(ctx context.Context) error {
 	case cmdSetInterval:
 		return handleSetInterval(ctx, fs, os.Args[2:], aggregatorInstance)
 	case cmdSetWorkers:
-		return handleSetWorkers(ctx, fs, os.Args[2:], aggregatorInstance)
+		return handleSetWorkers(ctx, fs, os.Args[2:])
 	case cmdList:
 		return handleList(ctx, fs, os.Args[2:], feedsService)
 	case cmdDelete:
@@ -110,6 +114,7 @@ func Execute(ctx context.Context) error {
 	default:
 		return fmt.Errorf("unknown command ID: %d", cmdIdx)
 	}
+	
 }
 
 func handleFetch(ctx context.Context, aggregator port.AggregatorIfc) error {
@@ -145,9 +150,30 @@ func handleSetInterval(ctx context.Context, fs *flag.FlagSet, args []string, agg
 	return nil
 }
 
-func handleSetWorkers(ctx context.Context, fs *flag.FlagSet, args []string, aggregator port.AggregatorIfc) error {
-	// Set workers logic...
-	return nil
+func handleSetWorkers(ctx context.Context, fs *flag.FlagSet, args []string) error {
+	slog.Info("dead")
+	if len(args) < 1 {
+		slog.Info("cannot anfoiaje")
+		return nil
+	}
+
+	n, err := strconv.Atoi(args[0])
+	if err != nil {
+		slog.Warn("fapejfaei")
+		return err
+	}
+
+	writer, err := rss.NewWriterSocket(urlSocket)
+	if err != nil {
+		slog.Warn("error with writer", "error", err)
+		return err
+	}
+	if err := writer.WriteSetWorker(n); err != nil {
+		slog.Warn("error with writer", "error", err)
+		return err
+	}
+	slog.Info("sent")
+	return port.ErrCloseZeroExit
 }
 
 func handleAdd(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {

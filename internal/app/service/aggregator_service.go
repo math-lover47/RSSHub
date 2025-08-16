@@ -8,20 +8,25 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
+const urlSocket = "/tmp/rss.sock"
+
 type AggregatorService struct {
 	feedsRepo    port.FeedsRepoIfc
 	articlesRepo port.ArticlesRepoIfc
+	readerSocket port.ReaderSocket
 
-	wg      *sync.WaitGroup
-	mu      *sync.Mutex
-	ticker  *time.Ticker
-	jobs    chan *models.Feed
-	running bool
+	wg     *sync.WaitGroup
+	mu     *sync.Mutex
+	ticker *time.Ticker
+	jobs   chan *models.Feed
+	close  chan struct{} // to close some goroutine
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -32,13 +37,20 @@ type AggregatorService struct {
 	parser *rss.Parser
 }
 
-func NewAggregator(feedsRepo port.FeedsRepoIfc, articlesRepo port.ArticlesRepoIfc, aggCfg *config.Aggregator) port.AggregatorIfc {
+func NewAggregator(
+	feedsRepo port.FeedsRepoIfc,
+	articlesRepo port.ArticlesRepoIfc,
+	aggCfg *config.Aggregator,
+) port.AggregatorIfc {
+
 	return &AggregatorService{
 		feedsRepo:     feedsRepo,
 		articlesRepo:  articlesRepo,
 		timerInterval: aggCfg.TimerInterval,
 		workersCount:  int32(aggCfg.WorkersCount),
 		parser:        rss.NewParser(),
+		mu:            &sync.Mutex{},
+		wg:            &sync.WaitGroup{},
 	}
 }
 
@@ -46,19 +58,23 @@ func (as *AggregatorService) Start(ctx context.Context) error {
 	as.mu.Lock()
 	defer as.mu.Unlock()
 
-	if as.running {
-		return fmt.Errorf("aggregator is already running")
+	rs, err := rss.NewReaderSocket(ctx, as.wg, urlSocket)
+	if err != nil {
+		return err
 	}
+
+	as.readerSocket = rs
 
 	as.ctx, as.cancel = context.WithCancel(ctx)
 	as.jobs = make(chan *models.Feed, 100)
+	as.close = make(chan struct{}, 10)
 	as.ticker = time.NewTicker(as.timerInterval)
-	as.running = true
 
 	as.startWorkers()
 
-	as.wg.Add(1)
+	as.wg.Add(2)
 	go as.runFetchLoop()
+	go as.readerSocket.Run()
 
 	log.Printf("The background process for fetching feeds has started (interval = %v, workers = %d)\n",
 		as.timerInterval, atomic.LoadInt32(&as.workersCount))
@@ -87,6 +103,8 @@ func (as *AggregatorService) worker() {
 				return
 			}
 			as.processFeed(feed)
+		case <-as.close:
+			return
 		case <-as.ctx.Done():
 			return
 		}
@@ -129,9 +147,21 @@ func (as *AggregatorService) runFetchLoop() {
 	for {
 		select {
 		case <-as.ctx.Done():
+			err := os.Remove(urlSocket)
+			if err != nil {
+				slog.Warn("cannot remove url socket", "error", err)
+			}
 			return
 		case <-as.ticker.C:
 			as.fetchFeeds()
+		case <-as.readerSocket.SetInterval():
+			// TODO: set interval
+		case n, ok := <-as.readerSocket.SetWorker():
+			// TODO: set worker
+			if !ok {
+				slog.Warn("aepjfae")
+			}
+			as.SetWorker(n)
 		}
 	}
 }
@@ -151,4 +181,28 @@ func (as *AggregatorService) fetchFeeds() {
 			return
 		}
 	}
+}
+
+func (as *AggregatorService) SetWorker(numWorker int) {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	if numWorker <= 0 || int(as.workersCount) == (numWorker) {
+		return
+	}
+	fmt.Printf("number of workers set from %d to %d\n", as.workersCount, numWorker)
+
+	if numWorker > int(as.workersCount) {
+		diff := numWorker - int(as.workersCount)
+		for i := 0; i < diff; i++ {
+			as.wg.Add(1)
+			go as.worker()
+			slog.Info("1")
+		}
+	} else {
+		diff := int(as.workersCount) - numWorker
+		for i := 0; i < diff; i++ {
+			as.close <- struct{}{}
+		}
+	}
+	as.workersCount = int32(numWorker)
 }

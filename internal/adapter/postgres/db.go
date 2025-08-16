@@ -32,7 +32,7 @@ func NewDB(ctx context.Context, dbCfg *config.Postgres) (*DB, error) {
 
 	fmt.Println("Connected to PostgreSQL database!")
 
-	return &DB{Pool: pool}, nil
+	return &DB{Ctx: ctx, Pool: pool}, nil
 }
 
 // Close closes the connection pool.

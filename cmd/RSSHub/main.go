@@ -13,10 +13,12 @@ func main() {
 	ctx, close := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer close()
 
-	if err := cli.Execute(ctx); err != nil {
-		log.Printf("Error: %v\n", err)
-		os.Exit(1)
-	}
+	go func() {
+		if err := cli.Execute(ctx); err != nil {
+			log.Printf("Error: %v\n", err)
+			os.Exit(1)
+		}
+	}()
 
 	<-ctx.Done()
 	log.Println("shutdown complete")

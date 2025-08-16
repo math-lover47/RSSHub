@@ -17,8 +17,8 @@ type AggregatorService struct {
 	feedsRepo    port.FeedsRepoIfc
 	articlesRepo port.ArticlesRepoIfc
 
-	wg      sync.WaitGroup
-	mu      sync.Mutex
+	wg      *sync.WaitGroup
+	mu      *sync.Mutex
 	ticker  *time.Ticker
 	jobs    chan *models.Feed
 	running bool

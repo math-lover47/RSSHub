@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jackc/pgx/v4"
 	"github.com/jackc/pgx/v4/pgxpool"
 )
 
@@ -36,16 +35,6 @@ func NewDB(ctx context.Context, dbCfg *config.Postgres) (*DB, error) {
 	return &DB{Pool: pool}, nil
 }
 
-// Begin starts a new database transaction.
-func (db *DB) Begin() (*pgx.Tx, error) {
-	// Begin a new transaction and return the transaction object
-	tx, err := db.Pool.BeginTx(db.Ctx, pgx.TxOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	return &tx, nil
-}
-
 // Close closes the connection pool.
 func (db *DB) Close() error {
 	// Close the connection poolNewFeedRepository
@@ -53,4 +42,15 @@ func (db *DB) Close() error {
 		db.Pool.Close()
 	}
 	return nil
+}
+
+// IsAlive pings the DB to verify it's responsive.
+func (db *DB) IsAlive() (bool, error) {
+	if db.Pool == nil {
+		return false, fmt.Errorf("DB not initialized")
+	}
+	if err := db.Pool.Ping(db.Ctx); err != nil {
+		return false, fmt.Errorf("ping failed: %w", err)
+	}
+	return true, nil
 }

@@ -1,0 +1,192 @@
+package cli
+
+import (
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
+	"RSSHub/internal/config"
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+var aggregatorInstance port.AggregatorIfc
+
+type commandID int
+
+const (
+	cmdFetch commandID = iota
+	cmdAdd
+	cmdSetInterval
+	cmdSetWorkers
+	cmdList
+	cmdDelete
+	cmdArticles
+)
+
+func validateCommand(command string) (commandID, *flag.FlagSet, error) {
+	commands := []*flag.FlagSet{
+		flag.NewFlagSet("fetch", flag.ExitOnError),
+		flag.NewFlagSet("add", flag.ExitOnError),
+		flag.NewFlagSet("set-interval", flag.ExitOnError),
+		flag.NewFlagSet("set-workers", flag.ExitOnError),
+		flag.NewFlagSet("list", flag.ExitOnError),
+		flag.NewFlagSet("delete", flag.ExitOnError),
+		flag.NewFlagSet("articles", flag.ExitOnError),
+	}
+
+	var cmdIdx commandID = -1
+	var fs *flag.FlagSet
+	for i := range commands {
+		if commands[i].Name() == command {
+			cmdIdx = commandID(i)
+			fs = commands[i]
+			break
+		}
+	}
+	if cmdIdx == -1 {
+		return 0, nil, fmt.Errorf("unknown command: %s", command)
+	}
+	return cmdIdx, fs, nil
+}
+
+func Execute(ctx context.Context) error {
+	// Centralized command parsing
+	if len(os.Args) < 2 {
+		printHelp()
+		return nil
+	}
+
+	command := strings.ToLower(os.Args[1])
+
+	if command == "--help" || command == "-h" || command == "help" {
+		printHelp()
+		return nil
+	}
+
+	cmdIdx, fs, err := validateCommand(command)
+	if err != nil {
+		return err
+	}
+
+	cfg := config.LoadConfig()
+
+	// Establish database connection
+	db, err := postgres.NewDB(ctx, cfg.DB)
+	if err != nil {
+		return fmt.Errorf("failed to connect to database: %w", err)
+	}
+	defer db.Close()
+
+	// Repositories and services
+	feedsRepo := postgres.NewFeedsRepo(db)
+	articlesRepo := postgres.NewArticlesRepo(db)
+	feedsService := service.NewFeedsService(feedsRepo)
+	articlesService := service.NewArticlesService(articlesRepo)
+
+	if aggregatorInstance == nil {
+		aggregatorInstance = service.NewAggregator(feedsRepo, articlesRepo, cfg.Agg)
+	}
+
+	// Dispatch based on command ID
+	switch cmdIdx {
+	case cmdFetch:
+		return handleFetch(ctx, aggregatorInstance)
+	case cmdAdd:
+		return handleAdd(ctx, fs, os.Args[2:], feedsService)
+	case cmdSetInterval:
+		return handleSetInterval(ctx, fs, os.Args[2:], aggregatorInstance)
+	case cmdSetWorkers:
+		return handleSetWorkers(ctx, fs, os.Args[2:], aggregatorInstance)
+	case cmdList:
+		return handleList(ctx, fs, os.Args[2:], feedsService)
+	case cmdDelete:
+		return handleDelete(ctx, fs, os.Args[2:], feedsService)
+	case cmdArticles:
+		return handleArticles(ctx, fs, os.Args[2:], articlesService)
+	default:
+		return fmt.Errorf("unknown command ID: %d", cmdIdx)
+	}
+}
+
+func handleFetch(ctx context.Context, aggregator port.AggregatorIfc) error {
+	// Fetch logic...
+	if err := aggregator.Start(ctx); err != nil {
+		if err.Error() == "aggregator is already running" {
+			fmt.Println("Background process is already running")
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+func handleSetInterval(ctx context.Context, fs *flag.FlagSet, args []string, aggregator port.AggregatorIfc) error {
+	if len(args) < 1 {
+		return fmt.Errorf("duration is required")
+	}
+	// interval := fs.String("minutes", "3m", "Fetch interval in minutes")
+	// if err := fs.Parse(args); err != nil {
+	// 	return err
+	// }
+
+	// duration, err := time.ParseDuration(*interval)
+
+	duration, err := time.ParseDuration(args[0])
+	if err != nil {
+		return fmt.Errorf("invalid duration format: %w", err)
+	}
+
+	aggregator.SetInterval(duration)
+
+	return nil
+}
+
+func handleSetWorkers(ctx context.Context, fs *flag.FlagSet, args []string, aggregator port.AggregatorIfc) error {
+	// Set workers logic...
+	return nil
+}
+
+func handleAdd(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
+	name := fs.String("name", "general", "Feed name")
+	url := fs.String("url", "", "RSS feed URL to add")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := service.AddFeed(*name, *url); err != nil {
+		return err
+	}
+	return nil
+}
+
+func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
+	// List feeds logic...
+	return nil
+}
+
+func handleDelete(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
+	// Delete feed logic...
+	return nil
+}
+
+func handleArticles(ctx context.Context, fs *flag.FlagSet, args []string, service port.ArticlesServiceIfc) error {
+	// Articles logic...
+	return nil
+}
+
+func printHelp() {
+	fmt.Println(`Usage:
+  rsshub COMMAND [OPTIONS]
+
+Common Commands:
+  add             add new RSS feed
+  set-interval    set RSS fetch interval
+  set-workers     set number of workers
+  list            list available RSS feeds
+  delete          delete RSS feed
+  articles        show latest articles
+  fetch           starts the background process that periodically fetches and processes RSS feeds using a worker pool`)
+}

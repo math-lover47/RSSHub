@@ -86,6 +86,12 @@ func Execute(ctx context.Context) error {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
 
+	log := slog.New(slog.NewTextHandler(os.Stdin, &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+	}))
+
+	log.Info("db connected")
+
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
 	articlesRepo := postgres.NewArticlesRepo(db)
@@ -93,7 +99,7 @@ func Execute(ctx context.Context) error {
 	articlesService := service.NewArticlesService(articlesRepo)
 
 	if aggregatorInstance == nil {
-		aggregatorInstance = service.NewAggregator(feedsRepo, articlesRepo, cfg.Agg)
+		aggregatorInstance = service.NewAggregator(feedsRepo, articlesRepo, cfg.Agg, log)
 	}
 
 	// Dispatch based on command ID
@@ -105,7 +111,7 @@ func Execute(ctx context.Context) error {
 	case cmdSetInterval:
 		return handleSetInterval(ctx, fs, os.Args[2:], aggregatorInstance)
 	case cmdSetWorkers:
-		return handleSetWorkers(ctx, fs, os.Args[2:])
+		return handleSetWorkers(os.Args[2:])
 	case cmdList:
 		return handleList(ctx, fs, os.Args[2:], feedsService)
 	case cmdDelete:
@@ -150,29 +156,27 @@ func handleSetInterval(ctx context.Context, fs *flag.FlagSet, args []string, agg
 	return nil
 }
 
-func handleSetWorkers(ctx context.Context, fs *flag.FlagSet, args []string) error {
-	slog.Info("dead")
+func handleSetWorkers(args []string) error {
 	if len(args) < 1 {
-		slog.Info("cannot anfoiaje")
-		return nil
+		return fmt.Errorf("number of worker cannot be less than 0")
 	}
 
 	n, err := strconv.Atoi(args[0])
 	if err != nil {
-		slog.Warn("fapejfaei")
-		return err
+		return fmt.Errorf("input an integer")
 	}
 
 	writer, err := rss.NewWriterSocket(urlSocket)
 	if err != nil {
 		slog.Warn("error with writer", "error", err)
-		return err
+		return fmt.Errorf("rss is not fetching or socket doesn't listening")
 	}
+
 	if err := writer.WriteSetWorker(n); err != nil {
 		slog.Warn("error with writer", "error", err)
 		return err
 	}
-	slog.Info("sent")
+	fmt.Println("new value set")
 	return port.ErrCloseZeroExit
 }
 

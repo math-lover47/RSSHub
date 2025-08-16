@@ -36,12 +36,14 @@ type AggregatorService struct {
 	timerInterval time.Duration
 
 	parser *rss.Parser
+	log    *slog.Logger
 }
 
 func NewAggregator(
 	feedsRepo port.FeedsRepoIfc,
 	articlesRepo port.ArticlesRepoIfc,
 	aggCfg *config.Aggregator,
+	log *slog.Logger,
 ) port.AggregatorIfc {
 	return &AggregatorService{
 		feedsRepo:     feedsRepo,
@@ -51,6 +53,7 @@ func NewAggregator(
 		parser:        rss.NewParser(),
 		mu:            &sync.Mutex{},
 		wg:            &sync.WaitGroup{},
+		log:           log.With("service", "aggregator"),
 	}
 }
 
@@ -76,7 +79,7 @@ func (as *AggregatorService) Start(ctx context.Context) error {
 	go as.runFetchLoop()
 	go as.readerSocket.Run()
 
-	log.Printf("The background process for fetching feeds has started (interval = %v, workers = %d)\n",
+	fmt.Printf("The background process for fetching feeds has started (interval = %v, workers = %d)\n",
 		as.timerInterval, atomic.LoadInt32(&as.workersCount))
 
 	return nil
@@ -157,9 +160,8 @@ func (as *AggregatorService) runFetchLoop() {
 		case <-as.readerSocket.SetInterval():
 			// TODO: set interval
 		case n, ok := <-as.readerSocket.SetWorker():
-			// TODO: set worker
 			if !ok {
-				slog.Warn("aepjfae")
+				slog.Warn("cannot get number of worker")
 			}
 			as.SetWorker(n)
 		}
@@ -186,7 +188,11 @@ func (as *AggregatorService) fetchFeeds() {
 func (as *AggregatorService) SetWorker(numWorker int) {
 	as.mu.Lock()
 	defer as.mu.Unlock()
+
+	log := as.log.With("op", "SetWorker")
+
 	if numWorker <= 0 || int(as.workersCount) == (numWorker) {
+		log.Warn("number worker less than zero or equal")
 		return
 	}
 	fmt.Printf("number of workers set from %d to %d\n", as.workersCount, numWorker)
@@ -196,7 +202,6 @@ func (as *AggregatorService) SetWorker(numWorker int) {
 		for i := 0; i < diff; i++ {
 			as.wg.Add(1)
 			go as.worker()
-			slog.Info("1")
 		}
 	} else {
 		diff := int(as.workersCount) - numWorker

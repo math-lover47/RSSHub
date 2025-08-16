@@ -44,7 +44,6 @@ func NewReaderSocket(ctx context.Context, wg *sync.WaitGroup, url string) (*Read
 func (rs *ReaderSocket) Run() {
 	defer rs.wg.Done()
 	defer rs.socket.Close()
-	slog.Info("fae")
 
 	for {
 		conn, err := rs.socket.Accept()
@@ -67,18 +66,16 @@ func (rs *ReaderSocket) Run() {
 func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
 	defer wg.Done()
 	defer conn.Close()
-	slog.Info("started handle")
+
 	msg := models.Msg{}
 	if err := json.NewDecoder(conn).Decode(&msg); err != nil {
 		slog.Warn("cannot read from json", "error", err)
-		conn.Write([]byte(err.Error()))
 		return
 	}
 
 	switch msg.Type {
 	case SW:
 		if msg.SetWorkers <= 0 {
-			conn.Write([]byte("didnt understand"))
 			return
 		}
 		rs.SW <- msg.SetWorkers
@@ -86,10 +83,8 @@ func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
 		rs.SI <- msg.SetInterval
 	default:
 		slog.Warn("cannot understand type of message", "type", msg.Type)
-		conn.Write([]byte("didnt understand"))
 		return
 	}
-	conn.Write([]byte("ok"))
 }
 
 func (rs *ReaderSocket) SetWorker() <-chan int {

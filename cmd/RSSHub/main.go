@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os/signal"
 	"syscall"
@@ -17,9 +18,11 @@ func main() {
 	if err := cli.Execute(ctx); err != nil {
 		if !errors.Is(err, port.ErrCloseZeroExit) {
 			log.Fatalf("Error: %v\n", err)
+		} else {
+			close()
 		}
 	}
 
 	<-ctx.Done()
-	log.Println("shutdown complete")
+	fmt.Println("shutdown complete")
 }

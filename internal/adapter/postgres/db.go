@@ -31,8 +31,6 @@ func NewDB(ctx context.Context, dbCfg *config.Postgres) (*DB, error) {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
-	fmt.Println("Connected to PostgreSQL database!")
-
 	return &DB{Ctx: ctx, Pool: pool}, nil
 }
 

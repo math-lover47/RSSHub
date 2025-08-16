@@ -1,9 +1,10 @@
 package service
 
 import (
+	"fmt"
+
 	"RSSHub/internal/app/port"
 	"RSSHub/internal/models"
-	"fmt"
 )
 
 type FeedsService struct {

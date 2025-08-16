@@ -1,11 +1,6 @@
 package cli
 
 import (
-	"RSSHub/internal/adapter/postgres"
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/app/service"
-	"RSSHub/internal/config"
 	"context"
 	"flag"
 	"fmt"
@@ -14,6 +9,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
+	"RSSHub/internal/config"
 )
 
 const urlSocket = "/tmp/rss.sock"
@@ -114,7 +115,6 @@ func Execute(ctx context.Context) error {
 	default:
 		return fmt.Errorf("unknown command ID: %d", cmdIdx)
 	}
-	
 }
 
 func handleFetch(ctx context.Context, aggregator port.AggregatorIfc) error {

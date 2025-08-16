@@ -1,12 +1,13 @@
 package rss
 
 import (
-	"RSSHub/internal/models"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
 	"time"
+
+	"RSSHub/internal/models"
 )
 
 type Parser struct {

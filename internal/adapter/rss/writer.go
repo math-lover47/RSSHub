@@ -1,9 +1,10 @@
 package rss
 
 import (
-	"RSSHub/internal/models"
 	"encoding/json"
 	"net"
+
+	"RSSHub/internal/models"
 )
 
 type WriterSocket struct {
@@ -28,5 +29,6 @@ func (ws *WriterSocket) WriteSetWorker(n int) error {
 	if err := json.NewEncoder(ws.conn).Encode(msg); err != nil {
 		return err
 	}
+	ws.conn.Close()
 	return nil
 }

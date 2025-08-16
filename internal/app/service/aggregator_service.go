@@ -1,10 +1,6 @@
 package service
 
 import (
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log"
@@ -13,6 +9,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 )
 
 const urlSocket = "/tmp/rss.sock"
@@ -42,7 +43,6 @@ func NewAggregator(
 	articlesRepo port.ArticlesRepoIfc,
 	aggCfg *config.Aggregator,
 ) port.AggregatorIfc {
-
 	return &AggregatorService{
 		feedsRepo:     feedsRepo,
 		articlesRepo:  articlesRepo,

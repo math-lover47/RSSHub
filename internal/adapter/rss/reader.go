@@ -1,14 +1,15 @@
 package rss
 
 import (
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/models"
 	"context"
 	"encoding/json"
 	"log"
 	"log/slog"
 	"net"
 	"sync"
+
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/models"
 )
 
 const (
@@ -89,7 +90,6 @@ func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
 		return
 	}
 	conn.Write([]byte("ok"))
-
 }
 
 func (rs *ReaderSocket) SetWorker() <-chan int {

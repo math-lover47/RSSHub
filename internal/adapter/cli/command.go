@@ -1,6 +1,11 @@
 package cli
 
 import (
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
+	"RSSHub/internal/config"
 	"context"
 	"flag"
 	"fmt"
@@ -8,13 +13,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
-
-	"RSSHub/internal/adapter/postgres"
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/app/service"
-	"RSSHub/internal/config"
 )
 
 const urlSocket = "/tmp/rss.sock"
@@ -86,11 +84,9 @@ func Execute(ctx context.Context) error {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
 
-	log := slog.New(slog.NewTextHandler(os.Stdin, &slog.HandlerOptions{
+	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 	}))
-
-	log.Info("db connected")
 
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
@@ -124,12 +120,7 @@ func Execute(ctx context.Context) error {
 }
 
 func handleFetch(ctx context.Context, aggregator port.AggregatorIfc) error {
-	// Fetch logic...
 	if err := aggregator.Start(ctx); err != nil {
-		if err.Error() == "aggregator is already running" {
-			fmt.Println("Background process is already running")
-			return nil
-		}
 		return err
 	}
 	return nil
@@ -139,26 +130,26 @@ func handleSetInterval(ctx context.Context, fs *flag.FlagSet, args []string, agg
 	if len(args) < 1 {
 		return fmt.Errorf("duration is required")
 	}
-	// interval := fs.String("minutes", "3m", "Fetch interval in minutes")
-	// if err := fs.Parse(args); err != nil {
-	// 	return err
-	// }
 
-	// duration, err := time.ParseDuration(*interval)
-
-	duration, err := time.ParseDuration(args[0])
+	writer, err := rss.NewWriterSocket(urlSocket)
 	if err != nil {
-		return fmt.Errorf("invalid duration format: %w", err)
+		slog.Warn("error with writer", "error", err)
+		return fmt.Errorf("rss is not fetching or socket doesn't listening")
 	}
 
-	aggregator.SetInterval(duration)
+	if err := writer.WriteSetInterval(args[0]); err != nil {
+		slog.Warn("error with writer", "error", err)
+		return err
+	}
 
-	return nil
+	fmt.Println("new value set")
+
+	return port.ErrCloseZeroExit
 }
 
 func handleSetWorkers(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("number of worker cannot be less than 0")
+		return fmt.Errorf("number of workers is required")
 	}
 
 	n, err := strconv.Atoi(args[0])
@@ -172,7 +163,7 @@ func handleSetWorkers(args []string) error {
 		return fmt.Errorf("rss is not fetching or socket doesn't listening")
 	}
 
-	if err := writer.WriteSetWorker(n); err != nil {
+	if err := writer.WriteSetWorkers(n); err != nil {
 		slog.Warn("error with writer", "error", err)
 		return err
 	}
@@ -181,30 +172,53 @@ func handleSetWorkers(args []string) error {
 }
 
 func handleAdd(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
-	name := fs.String("name", "general", "Feed name")
+	name := fs.String("name", "", "Feed name")
 	url := fs.String("url", "", "RSS feed URL to add")
+
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+
+	if *name == "" || *url == "" {
+		return fmt.Errorf("both name and url are required")
+	}
+
 	if err := service.AddFeed(*name, *url); err != nil {
 		return err
 	}
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
-	// List feeds logic...
-	return nil
+	nStr := fs.String("num", "0", "Number of feeds to show")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	n, err := strconv.Atoi(*nStr)
+	if err != nil {
+		return fmt.Errorf("input an integer")
+	}
+	feeds, err := service.ListFeeds(n)
+	if err != nil {
+		return err
+	}
+
+	for i, feed := range feeds {
+		fmt.Printf("%d. Name: %s\n", i+1, feed.Name)
+		fmt.Printf("   URL: %s\n", feed.URL)
+		fmt.Printf("   Added: %s\n\n", feed.CreatedAt)
+	}
+	return port.ErrCloseZeroExit
 }
 
 func handleDelete(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
 	// Delete feed logic...
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func handleArticles(ctx context.Context, fs *flag.FlagSet, args []string, service port.ArticlesServiceIfc) error {
 	// Articles logic...
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func printHelp() {

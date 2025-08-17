@@ -1,10 +1,9 @@
 package rss
 
 import (
+	"RSSHub/internal/models"
 	"encoding/json"
 	"net"
-
-	"RSSHub/internal/models"
 )
 
 type WriterSocket struct {
@@ -21,7 +20,19 @@ func NewWriterSocket(url string) (*WriterSocket, error) {
 	}, nil
 }
 
-func (ws *WriterSocket) WriteSetWorker(n int) error {
+func (ws *WriterSocket) WriteSetInterval(d string) error {
+	msg := models.Msg{
+		Type:        "SI",
+		SetInterval: d,
+	}
+	if err := json.NewEncoder(ws.conn).Encode(msg); err != nil {
+		return err
+	}
+	ws.conn.Close()
+	return nil
+}
+
+func (ws *WriterSocket) WriteSetWorkers(n int) error {
 	msg := models.Msg{
 		Type:       "SW",
 		SetWorkers: n,

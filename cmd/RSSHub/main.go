@@ -1,15 +1,14 @@
 package main
 
 import (
+	"RSSHub/internal/adapter/cli"
+	"RSSHub/internal/app/port"
 	"context"
 	"errors"
 	"fmt"
 	"log"
 	"os/signal"
 	"syscall"
-
-	"RSSHub/internal/adapter/cli"
-	"RSSHub/internal/app/port"
 )
 
 func main() {
@@ -19,10 +18,10 @@ func main() {
 		if !errors.Is(err, port.ErrCloseZeroExit) {
 			log.Fatalf("Error: %v\n", err)
 		} else {
+			fmt.Println(err)
 			close()
 		}
 	}
-
 	<-ctx.Done()
 	fmt.Println("shutdown complete")
 }

@@ -1,9 +1,10 @@
 package rss
 
 import (
-	"RSSHub/internal/models"
 	"encoding/json"
 	"net"
+
+	"RSSHub/internal/models"
 )
 
 type WriterSocket struct {

@@ -4,6 +4,7 @@ import "errors"
 
 var (
 	ErrRssIsAlreadyRunning = errors.New("fetch is already running")
+	ErrHelp                = errors.New("error only from help")
 	ErrCloseZeroExit       = errors.New("exit zero")
 )
 

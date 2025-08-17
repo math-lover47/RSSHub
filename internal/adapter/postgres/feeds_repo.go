@@ -42,7 +42,7 @@ func (fr *FeedsRepo) Create(feed *models.Feed) error {
 	return nil
 }
 
-func (fr *FeedsRepo) GetByName(name string) (*models.Feed, error) {
+func (fr *FeedsRepo) GetByName(ctx context.Context, name string) (*models.Feed, error) {
 	query := `
 		SELECT 
 			id, 
@@ -58,7 +58,7 @@ func (fr *FeedsRepo) GetByName(name string) (*models.Feed, error) {
 
 	feed := &models.Feed{}
 
-	err := fr.Pool.QueryRow(fr.Ctx, query, name).Scan(
+	err := fr.Pool.QueryRow(ctx, query, name).Scan(
 		&feed.ID,
 		&feed.CreatedAt,
 		&feed.UpdatedAt,
@@ -68,7 +68,7 @@ func (fr *FeedsRepo) GetByName(name string) (*models.Feed, error) {
 	)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return nil, nil
+			return nil, pgx.ErrNoRows
 		}
 		return nil, fmt.Errorf("failed to get article by link: %w", err)
 	}
@@ -224,11 +224,11 @@ func (fr *FeedsRepo) Update(feed *models.Feed) error {
 	return nil
 }
 
-func (fr *FeedsRepo) Delete(name string) error {
+func (fr *FeedsRepo) Delete(ctx context.Context, name string) error {
 	query := `
 		DELETE FROM feeds WHERE name = $1`
 
-	res, err := fr.Pool.Exec(fr.Ctx, query, name)
+	res, err := fr.Pool.Exec(ctx, query, name)
 	if err != nil {
 		return fmt.Errorf("failed to delete feed: %w", err)
 	}

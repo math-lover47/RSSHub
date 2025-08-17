@@ -1,10 +1,9 @@
 package service
 
 import (
-	"fmt"
-
 	"RSSHub/internal/app/port"
 	"RSSHub/internal/models"
+	"fmt"
 )
 
 type FeedsService struct {
@@ -38,8 +37,10 @@ func (fs *FeedsService) AddFeed(name, url string) error {
 }
 
 func (fs *FeedsService) ListFeeds(limit int) ([]*models.Feed, error) {
-	if limit <= 0 {
+	if limit == 0 {
 		return fs.feedsRepo.GetAll()
+	} else if limit < 0 {
+		return nil, fmt.Errorf("Cannot show negative number of feeds: %d", limit)
 	}
 	return fs.feedsRepo.GetN(limit)
 }

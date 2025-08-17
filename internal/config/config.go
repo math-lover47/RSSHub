@@ -21,7 +21,7 @@ type Postgres struct {
 
 type Aggregator struct {
 	TimerInterval  time.Duration
-	WorkersCount   int
+	NumWorkers     int
 	MigrationsPath string
 }
 
@@ -36,7 +36,7 @@ func LoadConfig() *Config {
 		},
 		Agg: &Aggregator{
 			TimerInterval:  parseDuration(getEnv("CLI_APP_TIMER_INTERVAL", "3m"), 3*time.Minute),
-			WorkersCount:   parseInt(getEnv("CLI_APP_WORKERS_COUNT", "3"), 3),
+			NumWorkers:     parseInt(getEnv("CLI_APP_WORKERS_COUNT", "3"), 3),
 			MigrationsPath: getEnv("MIGRATIONS_PATH", "./migrations"),
 		},
 	}

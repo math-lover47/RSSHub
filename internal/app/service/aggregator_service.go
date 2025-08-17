@@ -1,22 +1,23 @@
 package service
 
 import (
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 	"context"
 	"fmt"
-	"log"
 	"log/slog"
 	"os"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 )
 
-const urlSocket = "/tmp/rss.sock"
+const (
+	urlSocket = "/tmp/rss.sock"
+	jobsSize  = 100
+)
 
 type AggregatorService struct {
 	feedsRepo    port.FeedsRepoIfc
@@ -32,7 +33,7 @@ type AggregatorService struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	workersCount  int32
+	numWorkers    int32
 	timerInterval time.Duration
 
 	parser *rss.Parser
@@ -49,7 +50,7 @@ func NewAggregator(
 		feedsRepo:     feedsRepo,
 		articlesRepo:  articlesRepo,
 		timerInterval: aggCfg.TimerInterval,
-		workersCount:  int32(aggCfg.WorkersCount),
+		numWorkers:    int32(aggCfg.NumWorkers),
 		parser:        rss.NewParser(),
 		mu:            &sync.Mutex{},
 		wg:            &sync.WaitGroup{},
@@ -69,8 +70,8 @@ func (as *AggregatorService) Start(ctx context.Context) error {
 	as.readerSocket = rs
 
 	as.ctx, as.cancel = context.WithCancel(ctx)
-	as.jobs = make(chan *models.Feed, 100)
-	as.close = make(chan struct{}, 10)
+	as.jobs = make(chan *models.Feed, jobsSize)
+	as.close = make(chan struct{})
 	as.ticker = time.NewTicker(as.timerInterval)
 
 	as.startWorkers()
@@ -80,17 +81,29 @@ func (as *AggregatorService) Start(ctx context.Context) error {
 	go as.readerSocket.Run()
 
 	fmt.Printf("The background process for fetching feeds has started (interval = %v, workers = %d)\n",
-		as.timerInterval, atomic.LoadInt32(&as.workersCount))
+		as.timerInterval, atomic.LoadInt32(&as.numWorkers))
 
 	return nil
 }
-func (as *AggregatorService) Stop() error                 { return nil }
-func (as *AggregatorService) SetInterval(d time.Duration) {}
-func (as *AggregatorService) Resize(workers int) error    { return nil }
+
+func (as *AggregatorService) Stop() error {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+
+	log := as.log.With("op", "Stop")
+
+	as.ticker.Stop()
+	as.cancel()
+	close(as.jobs)
+	as.wg.Wait()
+
+	log.Info("Graceful shutdown: aggregator stopped")
+	return nil
+}
 
 func (as *AggregatorService) startWorkers() {
-	workersCount := atomic.LoadInt32(&as.workersCount)
-	for i := int32(0); i < workersCount; i++ {
+	numWorkers := atomic.LoadInt32(&as.numWorkers)
+	for i := int32(0); i < numWorkers; i++ {
 		as.wg.Add(1)
 		go as.worker()
 	}
@@ -115,35 +128,39 @@ func (as *AggregatorService) worker() {
 }
 
 func (as *AggregatorService) processFeed(feed *models.Feed) {
-	log.Printf("Fetching feed: %s from %s\n", feed.Name, feed.URL)
+	log := as.log.With("op", "processFeed")
+
+	log.Info("Fetching feed:", "name", feed.Name, "url", feed.URL)
 
 	rssFeed, err := as.parser.FetchFeed(feed.URL)
 	if err != nil {
-		log.Printf("Failed to fetch feed %s: %v\n", feed.Name, err)
+		log.Warn("Failed to fetch feed", "feed name", feed.Name, "error", err)
 		return
 	}
 
 	articles, err := as.parser.ParseArticles(rssFeed, feed.ID)
 	if err != nil {
-		log.Printf("Failed to parse articles for feed %s: %v\n", feed.Name, err)
+		log.Warn("Failed to parse articles for feed", "feed name", feed.Name, "error", err)
 		return
 	}
 
 	if err := as.articlesRepo.BulkCreate(articles); err != nil {
-		log.Printf("Failed to save articles for feed %s: %v\n", feed.Name, err)
+		log.Warn("Failed to save articles", "feed name", feed.Name, "error", err)
 		return
 	}
 
 	if err := as.feedsRepo.Update(feed); err != nil {
-		log.Printf("Failed to update feed %s: %v\n", feed.Name, err)
+		log.Warn("Failed to update feed", "feed name", feed.Name, "error", err)
 		return
 	}
 
-	log.Printf("Successfully processed feed %s, found %d articles\n", feed.Name, len(articles))
+	log.Info("Successfully processed", "feed name", feed.Name, "number of articles", len(articles))
 }
 
 func (as *AggregatorService) runFetchLoop() {
 	defer as.wg.Done()
+
+	log := as.log.With("op", "runFetchLoop")
 
 	as.fetchFeeds()
 
@@ -152,16 +169,19 @@ func (as *AggregatorService) runFetchLoop() {
 		case <-as.ctx.Done():
 			err := os.Remove(urlSocket)
 			if err != nil {
-				slog.Warn("cannot remove url socket", "error", err)
+				log.Warn("cannot remove url socket", "error", err)
 			}
 			return
 		case <-as.ticker.C:
 			as.fetchFeeds()
-		case <-as.readerSocket.SetInterval():
-			// TODO: set interval
+		case duration, ok := <-as.readerSocket.SetInterval():
+			if !ok {
+				log.Warn("cannot get timer interval")
+			}
+			as.SetInterval(duration)
 		case n, ok := <-as.readerSocket.SetWorker():
 			if !ok {
-				slog.Warn("cannot get number of worker")
+				log.Warn("cannot get number of worker")
 			}
 			as.SetWorker(n)
 		}
@@ -169,12 +189,15 @@ func (as *AggregatorService) runFetchLoop() {
 }
 
 func (as *AggregatorService) fetchFeeds() {
-	workersCount := atomic.LoadInt32(&as.workersCount)
-	feeds, err := as.feedsRepo.GetOldestNFeeds(int(workersCount) * 2)
+	log := as.log.With("op", "fetchFeeds")
+	numWorkers := atomic.LoadInt32(&as.numWorkers)
+
+	feeds, err := as.feedsRepo.GetOldestNFeeds(int(numWorkers) * 2)
 	if err != nil {
-		log.Printf("Failed to get feeds: %v\n", err)
+		log.Warn("fetch feeds", "error", err)
 		return
 	}
+	fmt.Printf("fetch feeds: get last %d feeds", len(feeds))
 
 	for _, feed := range feeds {
 		select {
@@ -185,29 +208,71 @@ func (as *AggregatorService) fetchFeeds() {
 	}
 }
 
-func (as *AggregatorService) SetWorker(numWorker int) {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-
+func (as *AggregatorService) SetWorker(numWorkers int) {
 	log := as.log.With("op", "SetWorker")
+	oldVal := atomic.LoadInt32(&as.numWorkers)
 
-	if numWorker <= 0 || int(as.workersCount) == (numWorker) {
-		log.Warn("number worker less than zero or equal")
+	if numWorkers <= 0 || int(oldVal) == (numWorkers) {
+		log.Warn("number workers: less than zero or equal", "numWorkers", numWorkers)
 		return
 	}
-	fmt.Printf("number of workers set from %d to %d\n", as.workersCount, numWorker)
+	fmt.Printf("number of workers: set from %d to %d\n", oldVal, numWorkers)
 
-	if numWorker > int(as.workersCount) {
-		diff := numWorker - int(as.workersCount)
+	if err := as.Resize(numWorkers); err != nil {
+		log.Warn("number workers: less than zero or equal", "numWorkers", numWorkers)
+		return
+	}
+}
+
+func (as *AggregatorService) Resize(numWorkers int) error {
+	if numWorkers < 1 {
+		return fmt.Errorf("number of workers must be at least 1")
+	}
+
+	log := as.log.With("op", "Resize")
+
+	oldVal := atomic.LoadInt32(&as.numWorkers)
+	atomic.StoreInt32(&as.numWorkers, int32(numWorkers))
+
+	if numWorkers > int(oldVal) {
+		diff := numWorkers - int(oldVal)
 		for i := 0; i < diff; i++ {
 			as.wg.Add(1)
 			go as.worker()
 		}
 	} else {
-		diff := int(as.workersCount) - numWorker
+		diff := int(as.numWorkers) - numWorkers
 		for i := 0; i < diff; i++ {
 			as.close <- struct{}{}
 		}
 	}
-	as.workersCount = int32(numWorker)
+
+	log.Info("number of workers successfully resized", "from", oldVal, "to", as.numWorkers)
+
+	return nil
+}
+
+func (as *AggregatorService) SetInterval(durationStr string) {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+
+	log := as.log.With("op", "SetInterval")
+
+	d, err := time.ParseDuration(durationStr)
+	if err != nil {
+		log.Warn("timer interval: invalid duration format", "error", err)
+		return
+	}
+
+	fmt.Printf("timer interval: set from %d to %d\n", as.timerInterval, d)
+
+	oldVal := as.timerInterval
+	as.timerInterval = d
+
+	if as.ticker != nil {
+		as.ticker.Stop()
+		as.ticker = time.NewTicker(d)
+	}
+
+	log.Info("timer interval successfully changed", "from", oldVal, "to", as.timerInterval)
 }

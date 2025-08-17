@@ -1,15 +1,14 @@
 package main
 
 import (
+	"RSSHub/internal/adapter/cli"
+	"RSSHub/internal/app/port"
 	"context"
 	"errors"
 	"fmt"
 	"log"
 	"os/signal"
 	"syscall"
-
-	"RSSHub/internal/adapter/cli"
-	"RSSHub/internal/app/port"
 )
 
 func main() {
@@ -22,7 +21,6 @@ func main() {
 			close()
 		}
 	}
-
 	<-ctx.Done()
 	fmt.Println("shutdown complete")
 }

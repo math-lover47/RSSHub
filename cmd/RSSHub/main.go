@@ -18,6 +18,7 @@ func main() {
 		if !errors.Is(err, port.ErrCloseZeroExit) {
 			log.Fatalf("Error: %v\n", err)
 		} else {
+			fmt.Println(err)
 			close()
 		}
 	}

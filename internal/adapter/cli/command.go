@@ -88,8 +88,6 @@ func Execute(ctx context.Context) error {
 		Level: slog.LevelDebug,
 	}))
 
-	log.Info("db connected")
-
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
 	articlesRepo := postgres.NewArticlesRepo(db)
@@ -146,10 +144,14 @@ func handleSetInterval(ctx context.Context, fs *flag.FlagSet, args []string, agg
 
 	fmt.Println("new value set")
 
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func handleSetWorkers(args []string) error {
+	if len(args) < 1 {
+		return fmt.Errorf("number of workers is required")
+	}
+
 	n, err := strconv.Atoi(args[0])
 	if err != nil {
 		return fmt.Errorf("input an integer")
@@ -170,15 +172,21 @@ func handleSetWorkers(args []string) error {
 }
 
 func handleAdd(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
-	name := fs.String("name", "general", "Feed name")
+	name := fs.String("name", "", "Feed name")
 	url := fs.String("url", "", "RSS feed URL to add")
+
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+
+	if *name == "" || *url == "" {
+		return fmt.Errorf("both name and url are required")
+	}
+
 	if err := service.AddFeed(*name, *url); err != nil {
 		return err
 	}
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
@@ -200,17 +208,17 @@ func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service po
 		fmt.Printf("   URL: %s\n", feed.URL)
 		fmt.Printf("   Added: %s\n\n", feed.CreatedAt)
 	}
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func handleDelete(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
 	// Delete feed logic...
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func handleArticles(ctx context.Context, fs *flag.FlagSet, args []string, service port.ArticlesServiceIfc) error {
 	// Articles logic...
-	return nil
+	return port.ErrCloseZeroExit
 }
 
 func printHelp() {

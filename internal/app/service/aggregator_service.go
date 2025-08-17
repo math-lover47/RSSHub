@@ -130,7 +130,7 @@ func (as *AggregatorService) worker() {
 func (as *AggregatorService) processFeed(feed *models.Feed) {
 	log := as.log.With("op", "processFeed")
 
-	log.Info("Fetching feed:", "name", feed.Name, "url", feed.URL)
+	// log.Info("Fetching feed:", "name", feed.Name, "url", feed.URL)
 
 	rssFeed, err := as.parser.FetchFeed(feed.URL)
 	if err != nil {
@@ -154,7 +154,7 @@ func (as *AggregatorService) processFeed(feed *models.Feed) {
 		return
 	}
 
-	log.Info("Successfully processed", "feed name", feed.Name, "number of articles", len(articles))
+	// log.Info("Successfully processed", "feed name", feed.Name, "number of articles", len(/* articles */))
 }
 
 func (as *AggregatorService) runFetchLoop() {

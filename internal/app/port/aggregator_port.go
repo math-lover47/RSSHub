@@ -1,6 +1,7 @@
 package port
 
 import (
+	"RSSHub/internal/models"
 	"context"
 	"time"
 )
@@ -12,4 +13,5 @@ type AggregatorServiceIfc interface {
 	GetWorkers() int32
 	SetInterval(timerInteval time.Duration)
 	GetInterval() time.Duration
+	LogError(err models.ErrorMessage)
 }

@@ -1,6 +1,7 @@
 package port
 
 import (
+	"RSSHub/internal/models"
 	"errors"
 	"time"
 )
@@ -15,4 +16,5 @@ type ReaderSocket interface {
 	Run()
 	SetWorker() <-chan int32
 	SetInterval() <-chan time.Duration
+	Errors() <-chan models.ErrorMessage
 }

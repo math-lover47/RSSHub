@@ -1,6 +1,7 @@
 package service
 
 import (
+	"RSSHub/internal/adapter/rss"
 	"RSSHub/internal/app/port"
 	"RSSHub/internal/models"
 	"context"
@@ -38,6 +39,12 @@ func (fs *FeedsService) AddFeed(ctx context.Context, name, url string) error {
 	if errors.Is(err, pgx.ErrNoRows) && existing != nil {
 		log.Warn("feed already in db", "name", name, "url", url)
 		return fmt.Errorf("feed with name '%s' already exists", name)
+	}
+
+	// gets rssFeed from given url in xml format
+	_, err = rss.NewParser().FetchFeed(url)
+	if err != nil {
+		return err
 	}
 
 	feed := &models.Feed{

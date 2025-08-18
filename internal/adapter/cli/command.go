@@ -25,10 +25,11 @@ type CliHandler struct {
 	aggrService     port.AggregatorServiceIfc
 	feedsService    port.FeedsServiceIfc
 	articlesService port.ArticlesServiceIfc
+	writer          rss.WriterSocket
 }
 
 // Execute run CLI application
-func Execute(ctx context.Context) error {
+func Execute(ctx context.Context, log *slog.Logger) error {
 	// Centralized command parsing
 	if len(os.Args) < 2 {
 		printHelp()
@@ -54,10 +55,6 @@ func Execute(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
-
-	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelWarn,
-	}))
 
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
@@ -111,19 +108,21 @@ func (cli *CliHandler) Fetch() error {
 
 // SetInterval handles "set-interval" command
 func (cli *CliHandler) SetInterval() error {
+	// send command to socket
+	writer, err := rss.NewWriterSocket(urlSocket, cli.log)
+	if err != nil {
+		// User message
+		return err
+	}
+	cli.writer = *writer
+	cli.writer.WriteError("heelo")
+
 	timerInterval, err := cli.validateSetInterval()
 	if err != nil {
 		return err
 	}
 
-	// send command to socket
-	writer, err := rss.NewWriterSocket(urlSocket, cli.log)
-	if err != nil {
-		// User message
-		return errWriterSocket
-	}
-
-	if err := writer.WriteSetInterval(timerInterval); err != nil {
+	if err := cli.writer.WriteSetInterval(timerInterval); err != nil {
 		// User message
 		return err
 	}
@@ -141,14 +140,8 @@ func (cli *CliHandler) SetWorkers() error {
 		// User message
 		return err
 	}
-	// send command to socket
-	writer, err := rss.NewWriterSocket(urlSocket, cli.log)
-	if err != nil {
-		// User message
-		return errWriterSocket
-	}
 
-	if err := writer.WriteSetWorkers(numWorkers); err != nil {
+	if err := cli.writer.WriteSetWorkers(numWorkers); err != nil {
 		// User message
 		return errWriterSocket
 	}

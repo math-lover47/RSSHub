@@ -215,6 +215,12 @@ func (as *AggregatorService) runFetchLoop() {
 				log.Warn("cannot get number of worker")
 			}
 			as.SetWorkers(numWorkersStr)
+		// log error
+		case errorMessage, ok := <-as.readerSocket.Errors():
+			if !ok {
+				log.Warn("cannot get error")
+			}
+			as.LogError(errorMessage)
 		}
 	}
 }
@@ -224,10 +230,7 @@ func (as *AggregatorService) fetchFeeds() {
 	log := as.log.With("op", "fetchFeeds")
 	numWorkers := atomic.LoadInt32(&as.numWorkers)
 
-	ctx, cancel1 := context.WithTimeout(as.ctx, time.Second*5)
-	defer cancel1()
-
-	feeds, err := as.feedsRepo.GetNOldest(ctx, int(numWorkers)*2)
+	feeds, err := as.feedsRepo.GetNOldest(as.ctx, int(numWorkers)*2)
 	if err != nil {
 		log.Warn("fetch feeds", "error", err)
 		return
@@ -265,7 +268,7 @@ func (as *AggregatorService) SetWorkers(numWorkers int32) {
 	}
 
 	// User message
-	fmt.Printf("Number of workers changed from %d to %d\n", oldVal, as.timerInterval)
+	fmt.Printf("Number of workers changed from %d to %d\n", oldVal, as.numWorkers)
 
 	// Dev message
 	log.Info("Number of workers changed", "from", oldVal, "to", as.numWorkers)
@@ -306,4 +309,18 @@ func (as *AggregatorService) GetInterval() time.Duration {
 	as.mu.Lock()
 	defer as.mu.Unlock()
 	return as.timerInterval
+}
+
+func (as *AggregatorService) LogError(err models.ErrorMessage) {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+
+	// Convert arguments to a single comma-separated string
+	argStr := ""
+	for i := 0; i < len(err.Arguments); i += 2 {
+		argStr += fmt.Sprintf("%v=[%v], ", err.Arguments[i], err.Arguments[i+1])
+	}
+
+	// Log the message with formatted arguments
+	as.log.Info(err.Message, "args", argStr)
 }

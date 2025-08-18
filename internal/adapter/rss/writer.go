@@ -3,6 +3,7 @@ package rss
 import (
 	"RSSHub/internal/models"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"time"
@@ -37,7 +38,6 @@ func (ws *WriterSocket) WriteSetInterval(timerInterval time.Duration) error {
 		// User message
 		return err
 	}
-	ws.conn.Close()
 	return nil
 }
 
@@ -54,6 +54,28 @@ func (ws *WriterSocket) WriteSetWorkers(numWorkers int32) error {
 		// User message
 		return err
 	}
-	ws.conn.Close()
+	return nil
+}
+
+func (ws *WriterSocket) WriteError(message string, args ...interface{}) error {
+	log := ws.log.With("op", "WriteError")
+
+	if len(args)%2 != 0 {
+		return errors.New("incorrect arguments")
+	}
+	msg := models.Msg{
+		Type: "SERR",
+		Errors: models.ErrorMessage{
+			Message:   message,
+			Arguments: args,
+		},
+	}
+	if err := json.NewEncoder(ws.conn).Encode(msg); err != nil {
+		// Dev message
+		log.Warn("error with rss-error", "error", err)
+		// User message
+		return err
+	}
+	// ws.conn.Close()
 	return nil
 }

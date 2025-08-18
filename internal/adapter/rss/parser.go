@@ -1,13 +1,12 @@
 package rss
 
 import (
+	"RSSHub/internal/models"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
 	"time"
-
-	"RSSHub/internal/models"
 )
 
 type Parser struct {
@@ -22,6 +21,7 @@ func NewParser() *Parser {
 	}
 }
 
+// FetchFeed get information from url and returns corresponding xml
 func (p *Parser) FetchFeed(url string) (*models.RSSFeed, error) {
 	resp, err := p.client.Get(url)
 	if err != nil {
@@ -46,6 +46,7 @@ func (p *Parser) FetchFeed(url string) (*models.RSSFeed, error) {
 	return &feed, nil
 }
 
+// ParseArticles get information from rssFeed and returns corresponding articles
 func (p *Parser) ParseArticles(rssFeed *models.RSSFeed, feedID string) ([]*models.Article, error) {
 	articles := make([]*models.Article, 0, len(rssFeed.Channel.Item))
 
@@ -69,6 +70,7 @@ func (p *Parser) ParseArticles(rssFeed *models.RSSFeed, feedID string) ([]*model
 	return articles, nil
 }
 
+// parseDate tries to identify feed date format to get time value it represents
 func (p *Parser) parseDate(dateStr string) (time.Time, error) {
 	formats := []string{
 		time.RFC1123,

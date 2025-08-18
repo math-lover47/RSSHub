@@ -1,6 +1,10 @@
 package port
 
-import "errors"
+import (
+	"RSSHub/internal/models"
+	"errors"
+	"time"
+)
 
 var (
 	ErrRssIsAlreadyRunning = errors.New("fetch is already running")
@@ -10,6 +14,7 @@ var (
 
 type ReaderSocket interface {
 	Run()
-	SetWorker() <-chan int
-	SetInterval() <-chan string
+	SetWorker() <-chan int32
+	SetInterval() <-chan time.Duration
+	Errors() <-chan models.ErrorMessage
 }

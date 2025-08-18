@@ -1,10 +1,13 @@
 package port
 
 import (
-	"github.com/jackc/pgx/v4"
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/config"
+	"context"
 )
 
 type DBIfc interface {
-	Begin() (*pgx.Tx, error)
-	Close() error
+	Start(ctx context.Context, dbCfg *config.Postgres) (*postgres.DB, error)
+	Stop() error
+	IsAlive() (bool, error)
 }

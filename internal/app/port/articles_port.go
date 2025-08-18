@@ -1,12 +1,15 @@
 package port
 
-import "RSSHub/internal/models"
+import (
+	"RSSHub/internal/models"
+	"context"
+)
 
 type ArticlesRepoIfc interface {
-	Create(article *models.Article) error
-	GetByLink(link string) (*models.Article, error)
-	GetArticlesByFeedName(feedName string, limit int) ([]*models.Article, error)
-	BulkCreate(articles []*models.Article) error
+	Create(ctx context.Context, article *models.Article) error
+	CreateBatch(ctx context.Context, articles []*models.Article) error
+	GetByLink(ctx context.Context, link string) (*models.Article, error)
+	GetByFeedName(ctx context.Context, feedName string, limit int) ([]*models.Article, error)
 }
 
 type ArticlesServiceIfc interface{}

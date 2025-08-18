@@ -1,10 +1,9 @@
 package postgres
 
 import (
+	"RSSHub/internal/config"
 	"context"
 	"fmt"
-
-	"RSSHub/internal/config"
 
 	"github.com/jackc/pgx/v4/pgxpool"
 )
@@ -14,8 +13,8 @@ type DB struct {
 	Ctx  context.Context
 }
 
-// NewDB initializes and returns a new DB instance with a connection pool.
-func NewDB(ctx context.Context, dbCfg *config.Postgres) (*DB, error) {
+// Start initializes and returns a new DB instance with a connection pool
+func Start(ctx context.Context, dbCfg *config.Postgres) (*DB, error) {
 	var pool *pgxpool.Pool
 
 	// Initialize the connection pool
@@ -34,8 +33,8 @@ func NewDB(ctx context.Context, dbCfg *config.Postgres) (*DB, error) {
 	return &DB{Ctx: ctx, Pool: pool}, nil
 }
 
-// Close closes the connection pool.
-func (db *DB) Close() error {
+// Stop closes the connection pool
+func (db *DB) Stop() error {
 	// Close the connection poolNewFeedRepository
 	if db.Pool != nil {
 		db.Pool.Close()
@@ -43,7 +42,7 @@ func (db *DB) Close() error {
 	return nil
 }
 
-// IsAlive pings the DB to verify it's responsive.
+// IsAlive pings the DB to verify it's responsive
 func (db *DB) IsAlive() (bool, error) {
 	if db.Pool == nil {
 		return false, fmt.Errorf("DB not initialized")

@@ -1,65 +1,35 @@
 package cli
 
 import (
-	"context"
-	"flag"
-	"fmt"
-	"log/slog"
-	"os"
-	"strconv"
-	"strings"
-	"time"
-
 	"RSSHub/internal/adapter/postgres"
 	"RSSHub/internal/adapter/rss"
 	"RSSHub/internal/app/port"
 	"RSSHub/internal/app/service"
 	"RSSHub/internal/config"
+	"context"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
 )
 
-const urlSocket = "/tmp/rss.sock"
+type CliHandler struct {
+	ctx  context.Context
+	fs   *flag.FlagSet
+	args []string
 
-var aggregatorInstance port.AggregatorIfc
+	log *slog.Logger
 
-type commandID int
-
-const (
-	cmdFetch commandID = iota
-	cmdAdd
-	cmdSetInterval
-	cmdSetWorkers
-	cmdList
-	cmdDelete
-	cmdArticles
-)
-
-func validateCommand(command string) (commandID, *flag.FlagSet, error) {
-	commands := []*flag.FlagSet{
-		flag.NewFlagSet("fetch", flag.ExitOnError),
-		flag.NewFlagSet("add", flag.ExitOnError),
-		flag.NewFlagSet("set-interval", flag.ExitOnError),
-		flag.NewFlagSet("set-workers", flag.ExitOnError),
-		flag.NewFlagSet("list", flag.ExitOnError),
-		flag.NewFlagSet("delete", flag.ExitOnError),
-		flag.NewFlagSet("articles", flag.ExitOnError),
-	}
-
-	var cmdIdx commandID = -1
-	var fs *flag.FlagSet
-	for i := range commands {
-		if commands[i].Name() == command {
-			cmdIdx = commandID(i)
-			fs = commands[i]
-			break
-		}
-	}
-	if cmdIdx == -1 {
-		return 0, nil, fmt.Errorf("unknown command: %s", command)
-	}
-	return cmdIdx, fs, nil
+	aggrService     port.AggregatorServiceIfc
+	feedsService    port.FeedsServiceIfc
+	articlesService port.ArticlesServiceIfc
+	writer          rss.WriterSocket
 }
 
-func Execute(ctx context.Context) error {
+// Execute run CLI application
+func Execute(ctx context.Context, log *slog.Logger) error {
 	// Centralized command parsing
 	if len(os.Args) < 2 {
 		printHelp()
@@ -81,127 +51,137 @@ func Execute(ctx context.Context) error {
 	cfg := config.LoadConfig()
 
 	// Establish database connection
-	db, err := postgres.NewDB(ctx, cfg.DB)
+	db, err := postgres.Start(ctx, cfg.DB)
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
 
-	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelDebug,
-	}))
-
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
-	articlesRepo := postgres.NewArticlesRepo(db)
 	feedsService := service.NewFeedsService(log, feedsRepo)
+	articlesRepo := postgres.NewArticlesRepo(db)
 	articlesService := service.NewArticlesService(articlesRepo)
 
-	if aggregatorInstance == nil {
-		aggregatorInstance = service.NewAggregator(feedsRepo, articlesRepo, cfg.Agg, log)
+	cliHandler := &CliHandler{
+		articlesService: articlesService,
+		feedsService:    feedsService,
+
+		args: os.Args[2:],
+		fs:   fs,
+
+		ctx: ctx,
+		log: log.With("handler", "cli"),
+	}
+
+	if cliHandler.aggrService == nil {
+		cliHandler.aggrService = service.NewAggregator(feedsRepo, articlesRepo, cfg.Agg, log)
 	}
 
 	// Dispatch based on command ID
 	switch cmdIdx {
 	case cmdFetch:
-		return handleFetch(ctx, aggregatorInstance)
+		return cliHandler.Fetch()
 	case cmdAdd:
-		return handleAdd(ctx, fs, os.Args[2:], feedsService)
+		return cliHandler.Add()
 	case cmdSetInterval:
-		return handleSetInterval(ctx, fs, os.Args[2:], aggregatorInstance)
+		return cliHandler.SetInterval()
 	case cmdSetWorkers:
-		return handleSetWorkers(os.Args[2:])
+		return cliHandler.SetWorkers()
 	case cmdList:
-		return handleList(ctx, fs, os.Args[2:], feedsService)
+		return cliHandler.List()
 	case cmdDelete:
-		return handleDelete(ctx, fs, os.Args[2:], feedsService)
+		return cliHandler.Delete()
 	case cmdArticles:
-		return handleArticles(ctx, fs, os.Args[2:], articlesService)
+		return cliHandler.Articles()
 	default:
 		return fmt.Errorf("unknown command ID: %d", cmdIdx)
 	}
 }
 
-func handleFetch(ctx context.Context, aggregator port.AggregatorIfc) error {
-	if err := aggregator.Start(ctx); err != nil {
+// Fetch handles "fetch" command
+func (cli *CliHandler) Fetch() error {
+	if err := cli.aggrService.Run(cli.ctx); err != nil {
 		return err
 	}
 	return nil
 }
 
-func handleSetInterval(ctx context.Context, fs *flag.FlagSet, args []string, aggregator port.AggregatorIfc) error {
-	if len(args) < 1 {
-		return fmt.Errorf("duration is required")
-	}
-
-	writer, err := rss.NewWriterSocket(urlSocket)
+// SetInterval handles "set-interval" command
+func (cli *CliHandler) SetInterval() error {
+	// send command to socket
+	writer, err := rss.NewWriterSocket(urlSocket, cli.log)
 	if err != nil {
-		slog.Warn("error with writer", "error", err)
-		return fmt.Errorf("rss is not fetching or socket doesn't listening")
+		// User message
+		return err
 	}
+	cli.writer = *writer
+	cli.writer.WriteError("heelo")
 
-	if err := writer.WriteSetInterval(args[0]); err != nil {
-		slog.Warn("error with writer", "error", err)
+	timerInterval, err := cli.validateSetInterval()
+	if err != nil {
 		return err
 	}
 
+	if err := cli.writer.WriteSetInterval(timerInterval); err != nil {
+		// User message
+		return err
+	}
+
+	// User message
 	fmt.Println("new value set")
 
 	return port.ErrCloseZeroExit
 }
 
-func handleSetWorkers(args []string) error {
-	if len(args) < 1 {
-		return fmt.Errorf("number of workers is required")
-	}
-
-	n, err := strconv.Atoi(args[0])
+// SetWorkers handles "set-workers" command
+func (cli *CliHandler) SetWorkers() error {
+	numWorkers, err := cli.validateSetWorkers()
 	if err != nil {
-		return fmt.Errorf("input an integer")
-	}
-
-	writer, err := rss.NewWriterSocket(urlSocket)
-	if err != nil {
-		slog.Warn("error with writer", "error", err)
-		return fmt.Errorf("rss is not fetching or socket doesn't listening")
-	}
-
-	if err := writer.WriteSetWorkers(n); err != nil {
-		slog.Warn("error with writer", "error", err)
+		// User message
 		return err
 	}
+
+	if err := cli.writer.WriteSetWorkers(numWorkers); err != nil {
+		// User message
+		return errWriterSocket
+	}
+	// User message
 	fmt.Println("new value set")
 	return port.ErrCloseZeroExit
 }
 
-func handleAdd(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
-	name := fs.String("name", "", "Feed name")
-	url := fs.String("url", "", "RSS feed URL to add")
-
-	if err := fs.Parse(args); err != nil {
+// Add handles "add --name _ --url _" command
+func (cli *CliHandler) Add() error {
+	name, url, err := cli.validateAdd()
+	if err != nil {
+		// User message
 		return err
 	}
 
-	if *name == "" || *url == "" {
-		return fmt.Errorf("both name and url are required")
-	}
+	ctx, cancel := context.WithTimeout(cli.ctx, time.Second*5)
+	defer cancel()
 
-	if err := service.AddFeed(*name, *url); err != nil {
+	if err := cli.feedsService.AddFeed(ctx, name, url); err != nil {
+		// User message
 		return err
 	}
 	return port.ErrCloseZeroExit
 }
 
-func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
-	nStr := fs.String("num", "0", "Number of feeds to show")
-	if err := fs.Parse(args); err != nil {
+// List handles "list --num _" command
+func (cli *CliHandler) List() error {
+	n, err := cli.validateList()
+	if err != nil {
+		// User message
 		return err
 	}
-	n, err := strconv.Atoi(*nStr)
+
+	ctx, cancel := context.WithTimeout(cli.ctx, time.Second*5)
+	defer cancel()
+
+	feeds, err := cli.feedsService.ListFeeds(ctx, n)
 	if err != nil {
-		return fmt.Errorf("input an integer")
-	}
-	feeds, err := service.ListFeeds(n)
-	if err != nil {
+		// User message
 		return err
 	}
 
@@ -213,32 +193,34 @@ func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service po
 	return port.ErrCloseZeroExit
 }
 
-func handleDelete(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
-	name := fs.String("name", "", "Feed name")
-	if err := fs.Parse(args); err != nil {
+// Delete handles "delete --name _" command
+func (cli *CliHandler) Delete() error {
+	name, err := cli.validateDelete()
+	if err != nil {
+		// User message
 		return err
 	}
 
-	if *name == "" {
-		return fmt.Errorf("name of feed is required, type --help")
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second*5)
+	ctx, cancel := context.WithTimeout(cli.ctx, time.Second*5)
 	defer cancel()
 
-	err := service.DeleteFeed(ctx, *name)
-	if err != nil {
+	if err := cli.feedsService.DeleteFeed(ctx, name); err != nil {
+		// User message
 		return err
 	}
 
-	fmt.Printf("%s successfully deleted\n", *name)
+	// User message
+	fmt.Printf("%s successfully deleted\n", name)
 	return port.ErrCloseZeroExit
 }
 
-func handleArticles(ctx context.Context, fs *flag.FlagSet, args []string, service port.ArticlesServiceIfc) error {
+// Articles handles "articles --feed-name _ --num _" command
+func (cli *CliHandler) Articles() error {
 	// Articles logic...
 	return port.ErrCloseZeroExit
 }
 
+// printHelp prints help message
 func printHelp() {
 	fmt.Println(`Usage:
   rsshub COMMAND [OPTIONS]

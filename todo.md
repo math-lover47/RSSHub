@@ -16,10 +16,10 @@ Create a docker-compose.yml file for local development
 Finish by testing your application logic
 
 
-./rs add --name "" --url ""
-./rs add --name "tech-crunch" --url "https://techcrunch.com/feed/"
-./rs add --name "Hacker News" --url "https://news.ycombinator.com/rss"
-./rs add --name "UN News" --url "https://news.un.org/feed/subscribe/ru/news/all/rss.xml"
-./rs add --name "BBC News" --url "https://feeds.bbci.co.uk/news/world/rss.xml"
-./rs add --name "Ars Technica" --url "http://feeds.arstechnica.com/arstechnica/index"
-./rs add --name "The Verge" --url "https://www.theverge.com/rss/index.xml"
+./rsshub add --name "" --url ""
+./rsshub add --name "tech-crunch" --url "https://techcrunch.com/feed/"
+./rsshub add --name "Hacker News" --url "https://news.ycombinator.com/rss"
+./rsshub add --name "UN News" --url "https://news.un.org/feed/subscribe/ru/news/all/rss.xml"
+./rsshub add --name "BBC News" --url "https://feeds.bbci.co.uk/news/world/rss.xml"
+./rsshub add --name "Ars Technica" --url "http://feeds.arstechnica.com/arstechnica/index"
+./rsshub add --name "The Verge" --url "https://www.theverge.com/rss/index.xml"

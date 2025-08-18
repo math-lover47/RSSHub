@@ -1,11 +1,6 @@
 package cli
 
 import (
-	"RSSHub/internal/adapter/postgres"
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/app/service"
-	"RSSHub/internal/config"
 	"context"
 	"flag"
 	"fmt"
@@ -13,6 +8,13 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
+
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
+	"RSSHub/internal/config"
 )
 
 const urlSocket = "/tmp/rss.sock"
@@ -61,14 +63,14 @@ func Execute(ctx context.Context) error {
 	// Centralized command parsing
 	if len(os.Args) < 2 {
 		printHelp()
-		return fmt.Errorf("")
+		return port.ErrHelp
 	}
 
 	command := strings.ToLower(os.Args[1])
 
 	if command == "--help" || command == "-h" || command == "help" {
 		printHelp()
-		return nil
+		return port.ErrHelp
 	}
 
 	cmdIdx, fs, err := validateCommand(command)
@@ -91,7 +93,7 @@ func Execute(ctx context.Context) error {
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
 	articlesRepo := postgres.NewArticlesRepo(db)
-	feedsService := service.NewFeedsService(feedsRepo)
+	feedsService := service.NewFeedsService(log, feedsRepo)
 	articlesService := service.NewArticlesService(articlesRepo)
 
 	if aggregatorInstance == nil {
@@ -212,7 +214,23 @@ func handleList(ctx context.Context, fs *flag.FlagSet, args []string, service po
 }
 
 func handleDelete(ctx context.Context, fs *flag.FlagSet, args []string, service port.FeedsServiceIfc) error {
-	// Delete feed logic...
+	name := fs.String("name", "", "Feed name")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	if *name == "" {
+		return fmt.Errorf("name of feed is required, type --help")
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second*5)
+	defer cancel()
+
+	err := service.DeleteFeed(ctx, *name)
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("%s successfully deleted\n", *name)
 	return port.ErrCloseZeroExit
 }
 

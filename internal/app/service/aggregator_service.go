@@ -1,10 +1,6 @@
 package service
 
 import (
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log/slog"
@@ -12,6 +8,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 )
 
 const (
@@ -197,7 +198,7 @@ func (as *AggregatorService) fetchFeeds() {
 		log.Warn("fetch feeds", "error", err)
 		return
 	}
-	fmt.Printf("fetch feeds: get last %d feeds", len(feeds))
+	fmt.Printf("fetch feeds: get last %d feeds\n", len(feeds))
 
 	for _, feed := range feeds {
 		select {
@@ -212,8 +213,8 @@ func (as *AggregatorService) SetWorker(numWorkers int) {
 	log := as.log.With("op", "SetWorker")
 	oldVal := atomic.LoadInt32(&as.numWorkers)
 
-	if numWorkers <= 0 || int(oldVal) == (numWorkers) {
-		log.Warn("number workers: less than zero or equal", "numWorkers", numWorkers)
+	if numWorkers <= 0 || int(oldVal) == (numWorkers) || numWorkers > 100 {
+		log.Warn("number workers: less than zero, equal or more than 100", "numWorkers", numWorkers)
 		return
 	}
 	fmt.Printf("number of workers: set from %d to %d\n", oldVal, numWorkers)

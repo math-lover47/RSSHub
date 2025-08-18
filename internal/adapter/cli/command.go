@@ -238,7 +238,7 @@ func (cli *CliHandler) Articles() error {
 	fmt.Printf("Feed: %s\n\n", name)
 	for i, article := range articles {
 		spaces := strings.Repeat(" ", len(fmt.Sprintf("%d. ", i+1)))
-		fmt.Printf("%d. [%s] %s\n%s%s\n\n", i + 1, article.CreatedAt.Format("2006-01-02"), article.Title,spaces, article.Link)
+		fmt.Printf("%d. [%s] %s\n%s%s\n\n", i+1, article.CreatedAt.Format("2006-01-02"), article.Title, spaces, article.Link)
 	}
 
 	return port.ErrCloseZeroExit

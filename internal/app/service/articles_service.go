@@ -1,13 +1,14 @@
 package service
 
 import (
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/models"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
+
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/models"
 
 	"github.com/jackc/pgx/v4"
 )

@@ -170,3 +170,23 @@ func (cli *CliHandler) validateDelete() (string, error) {
 
 	return *name, nil
 }
+
+func (cli *CliHandler) validateArticles() (string, int, error) {
+	name := cli.fs.String("name", "", "Feed name")
+	num := cli.fs.Int("num", 3, "number of articles")
+	
+	if err := cli.fs.Parse(cli.args); err != nil {
+		return "", 0, errCannotParse
+	}
+
+	if *name == "" {
+		return "", 0, fmt.Errorf("name of feed is required")
+	}
+
+	if *num <= 0 {
+		return "", 0, fmt.Errorf("number cannot be equal or less than 0")
+
+	}
+
+	return *name, *num,  nil
+}

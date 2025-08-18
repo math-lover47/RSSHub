@@ -60,8 +60,8 @@ func Execute(ctx context.Context, log *slog.Logger) error {
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
 	feedsService := service.NewFeedsService(log, feedsRepo)
-	articlesRepo := postgres.NewArticlesRepo(db)
-	articlesService := service.NewArticlesService(articlesRepo)
+	articlesRepo := postgres.NewArticlesRepo(log, db)
+	articlesService := service.NewArticlesService(articlesRepo, feedsRepo, log)
 
 	cliHandler := &CliHandler{
 		articlesService: articlesService,
@@ -220,9 +220,27 @@ func (cli *CliHandler) Delete() error {
 	return port.ErrCloseZeroExit
 }
 
-// Articles handles "articles --feed-name _ --num _" command
+// Articles handles "articles --feed-name feed --num n" command
 func (cli *CliHandler) Articles() error {
 	// Articles logic...
+	log := cli.log.With("op", "Articles")
+	name, num, err := cli.validateArticles()
+	if err != nil {
+		return err
+	}
+
+	articles, err := cli.articlesService.GetArticles(cli.ctx, name, num)
+	if err != nil {
+		log.Warn("error to get articles", "error", err)
+		return err
+	}
+
+	fmt.Printf("Feed: %s\n\n", name)
+	for i, article := range articles {
+		spaces := strings.Repeat(" ", len(fmt.Sprintf("%d. ", i+1)))
+		fmt.Printf("%d. [%s] %s\n%s%s\n\n", i + 1, article.CreatedAt.Format("2006-01-02"), article.Title,spaces, article.Link)
+	}
+
 	return port.ErrCloseZeroExit
 }
 

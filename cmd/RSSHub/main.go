@@ -18,8 +18,9 @@ func main() {
 	defer close()
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
-		Level: slog.LevelWarn,
+		Level: slog.LevelDebug,
 	}))
+	
 	if err := cli.Execute(ctx, logger); err != nil {
 		if errors.Is(err, port.ErrHelp) {
 			os.Exit(1)
@@ -27,8 +28,6 @@ func main() {
 			log.Fatalf("Error: %v\n", err)
 		} else {
 			close()
-			<-ctx.Done()
-			os.Exit(0)
 		}
 	}
 	<-ctx.Done()

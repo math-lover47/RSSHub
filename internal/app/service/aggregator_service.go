@@ -302,7 +302,7 @@ func (as *AggregatorService) SetInterval(timerInteval time.Duration) {
 	fmt.Printf("Interval of fetching feeds changed from %f minutes to %f minutes\n", oldVal, newVal)
 
 	// Dev message
-	log.Info("Interval of fetching feeds changed", "from", oldVal, "to", newVal, "")
+	log.Info("Interval of fetching feeds changed", "from", oldVal, "to", newVal)
 }
 
 func (as *AggregatorService) GetInterval() time.Duration {

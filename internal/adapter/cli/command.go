@@ -25,7 +25,7 @@ type CliHandler struct {
 	aggrService     port.AggregatorServiceIfc
 	feedsService    port.FeedsServiceIfc
 	articlesService port.ArticlesServiceIfc
-	writer          rss.WriterSocket
+	writer          *rss.WriterSocket
 }
 
 // Execute run CLI application
@@ -114,8 +114,7 @@ func (cli *CliHandler) SetInterval() error {
 		// User message
 		return err
 	}
-	cli.writer = *writer
-	cli.writer.WriteError("heelo")
+	cli.writer = writer
 
 	timerInterval, err := cli.validateSetInterval()
 	if err != nil {
@@ -135,11 +134,18 @@ func (cli *CliHandler) SetInterval() error {
 
 // SetWorkers handles "set-workers" command
 func (cli *CliHandler) SetWorkers() error {
+	
 	numWorkers, err := cli.validateSetWorkers()
 	if err != nil {
 		// User message
 		return err
 	}
+	writer, err := rss.NewWriterSocket(urlSocket, cli.log)
+	if err != nil {
+		// User message
+		return err
+	}
+	cli.writer = writer
 
 	if err := cli.writer.WriteSetWorkers(numWorkers); err != nil {
 		// User message

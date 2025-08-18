@@ -79,7 +79,6 @@ func (cli *CliHandler) validateSetInterval() (time.Duration, error) {
 
 	minVal, err := time.ParseDuration(minTimerInterval)
 	if err != nil {
-
 		// User message
 		return 0, errIntervalCfg
 	}
@@ -90,14 +89,11 @@ func (cli *CliHandler) validateSetInterval() (time.Duration, error) {
 	}
 
 	if newVal < minVal || newVal > maxVal {
-
 		// User message
 		return 0, fmt.Errorf("interval is out of possible range [%v, %v]: %v", minVal, maxVal, newVal)
 	} else if oldVal := cli.aggrService.GetInterval(); oldVal == newVal {
-
 		// User message
 		return 0, errIntervalSameVal
-
 	}
 
 	return newVal, nil
@@ -105,29 +101,24 @@ func (cli *CliHandler) validateSetInterval() (time.Duration, error) {
 
 func (cli *CliHandler) validateSetWorkers() (int32, error) {
 	if len(cli.args) < 1 {
-
 		return 0, fmt.Errorf("number of workers is required")
 	}
 
 	newVal, err := strconv.Atoi(cli.args[0])
 	if err != nil {
-	
 		// User message
 		return 0, fmt.Errorf("invalid input, it must be integer in range")
 	}
 
 	if minNumWorkers < 1 || maxNumWorkers < 1 || maxNumWorkers <= minNumWorkers {
-
 		// User message
 		return 0, errors.New("number of workers config defined incorrectly")
 	}
 
 	if newVal < minNumWorkers || newVal > maxNumWorkers {
-
 		// User message
 		return 0, fmt.Errorf("number of workers is out of possible range [%d, %d]: %d", minNumWorkers, maxNumWorkers, newVal)
 	} else if oldVal := int(cli.aggrService.GetWorkers()); oldVal == newVal {
-
 		// User message
 		return 0, errWorkersSameVal
 	}
@@ -140,13 +131,11 @@ func (cli *CliHandler) validateAdd() (string, string, error) {
 	url := cli.fs.String("url", "", "RSS feed URL to add")
 
 	if err := cli.fs.Parse(cli.args); err != nil {
-
 		// User message
 		return "", "", errCannotParse
 	}
 
 	if *name == "" || *url == "" {
-
 		// User message
 		return "", "", fmt.Errorf("both name:[%s] and url:[%s] are required", *name, *url)
 	}
@@ -156,13 +145,11 @@ func (cli *CliHandler) validateAdd() (string, string, error) {
 func (cli *CliHandler) validateList() (int, error) {
 	nStr := cli.fs.String("num", "0", "Number of feeds to show")
 	if err := cli.fs.Parse(cli.args); err != nil {
-
 		// User message
 		return 0, errCannotParse
 	}
 	n, err := strconv.Atoi(*nStr)
 	if err != nil {
-
 		// User message
 		return 0, fmt.Errorf("invalid non-digit argument provided: %s", *nStr)
 	}
@@ -172,13 +159,11 @@ func (cli *CliHandler) validateList() (int, error) {
 func (cli *CliHandler) validateDelete() (string, error) {
 	name := cli.fs.String("name", "", "Feed name")
 	if err := cli.fs.Parse(cli.args); err != nil {
-
 		// User message
 		return "", errCannotParse
 	}
 
 	if *name == "" {
-
 		// User message
 		return "", fmt.Errorf("name of feed is required")
 	}

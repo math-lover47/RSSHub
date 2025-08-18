@@ -1,10 +1,6 @@
 package service
 
 import (
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log/slog"
@@ -12,6 +8,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 )
 
 const (

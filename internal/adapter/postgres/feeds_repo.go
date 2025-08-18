@@ -1,11 +1,10 @@
 package postgres
 
 import (
+	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"time"
-
-	"RSSHub/internal/models"
 
 	"github.com/jackc/pgx/v4"
 	"github.com/jackc/pgx/v4/pgxpool"
@@ -13,14 +12,14 @@ import (
 
 type FeedsRepo struct {
 	Pool *pgxpool.Pool
-	Ctx  context.Context
 }
 
 func NewFeedsRepo(db *DB) *FeedsRepo {
-	return &FeedsRepo{Pool: db.Pool, Ctx: db.Ctx}
+	return &FeedsRepo{Pool: db.Pool}
 }
 
-func (fr *FeedsRepo) Create(feed *models.Feed) error {
+// Create save feed in db
+func (fr *FeedsRepo) Create(ctx context.Context, feed *models.Feed) error {
 	query := `
 		INSERT INTO feeds (created_at, updated_at, name, url)
 		VALUES ($1, $2, $3, $4)
@@ -29,7 +28,7 @@ func (fr *FeedsRepo) Create(feed *models.Feed) error {
 	feed.CreatedAt = time.Now()
 	feed.UpdatedAt = time.Now()
 
-	err := fr.Pool.QueryRow(fr.Ctx, query,
+	err := fr.Pool.QueryRow(ctx, query,
 		feed.CreatedAt,
 		feed.UpdatedAt,
 		feed.Name,
@@ -42,6 +41,7 @@ func (fr *FeedsRepo) Create(feed *models.Feed) error {
 	return nil
 }
 
+// GetByName returns feed for given name
 func (fr *FeedsRepo) GetByName(ctx context.Context, name string) (*models.Feed, error) {
 	query := `
 		SELECT 
@@ -75,7 +75,8 @@ func (fr *FeedsRepo) GetByName(ctx context.Context, name string) (*models.Feed, 
 	return feed, nil
 }
 
-func (fr *FeedsRepo) GetAll() ([]*models.Feed, error) {
+// GetAll returns all feeds
+func (fr *FeedsRepo) GetAll(ctx context.Context) ([]*models.Feed, error) {
 	query := `
 		SELECT
 			id, 
@@ -89,7 +90,7 @@ func (fr *FeedsRepo) GetAll() ([]*models.Feed, error) {
 		ORDER BY 
 			created_at DESC`
 
-	rows, err := fr.Pool.Query(fr.Ctx, query)
+	rows, err := fr.Pool.Query(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get feeds by feed name: %w", err)
 	}
@@ -114,7 +115,8 @@ func (fr *FeedsRepo) GetAll() ([]*models.Feed, error) {
 	return feeds, nil
 }
 
-func (fr *FeedsRepo) GetN(limit int) ([]*models.Feed, error) {
+// GetN returns last n newest(by creation date) feeds
+func (fr *FeedsRepo) GetN(ctx context.Context, limit int) ([]*models.Feed, error) {
 	query := `
 		SELECT
 			id, 
@@ -129,7 +131,7 @@ func (fr *FeedsRepo) GetN(limit int) ([]*models.Feed, error) {
 			created_at DESC
 		LIMIT $1`
 
-	rows, err := fr.Pool.Query(fr.Ctx, query, limit)
+	rows, err := fr.Pool.Query(ctx, query, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get feeds by feed name: %w", err)
 	}
@@ -154,7 +156,8 @@ func (fr *FeedsRepo) GetN(limit int) ([]*models.Feed, error) {
 	return feeds, nil
 }
 
-func (fr *FeedsRepo) GetOldestNFeeds(limit int) ([]*models.Feed, error) {
+// GetNOldest returns last n oldest(by audit data) feeds
+func (fr *FeedsRepo) GetNOldest(ctx context.Context, limit int) ([]*models.Feed, error) {
 	query := `
 		SELECT
 			id, 
@@ -170,7 +173,7 @@ func (fr *FeedsRepo) GetOldestNFeeds(limit int) ([]*models.Feed, error) {
 			updated_at ASC
 		LIMIT $1`
 
-	rows, err := fr.Pool.Query(fr.Ctx, query, limit)
+	rows, err := fr.Pool.Query(ctx, query, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get feeds by feed name: %w", err)
 	}
@@ -195,7 +198,8 @@ func (fr *FeedsRepo) GetOldestNFeeds(limit int) ([]*models.Feed, error) {
 	return feeds, nil
 }
 
-func (fr *FeedsRepo) Update(feed *models.Feed) error {
+// Update updates audit data
+func (fr *FeedsRepo) Update(ctx context.Context, feed *models.Feed) error {
 	query := `
 		UPDATE feeds 
 		SET 
@@ -208,7 +212,7 @@ func (fr *FeedsRepo) Update(feed *models.Feed) error {
 	now := time.Now()
 	feed.LastFetchedAt = &now
 
-	res, err := fr.Pool.Exec(fr.Ctx, query,
+	res, err := fr.Pool.Exec(ctx, query,
 		feed.UpdatedAt,
 		feed.LastFetchedAt,
 		feed.ID,
@@ -224,6 +228,7 @@ func (fr *FeedsRepo) Update(feed *models.Feed) error {
 	return nil
 }
 
+// Delete deletes feed from db
 func (fr *FeedsRepo) Delete(ctx context.Context, name string) error {
 	query := `
 		DELETE FROM feeds WHERE name = $1`

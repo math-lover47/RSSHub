@@ -1,6 +1,8 @@
 package main
 
 import (
+	"RSSHub/internal/adapter/cli"
+	"RSSHub/internal/app/port"
 	"context"
 	"errors"
 	"fmt"
@@ -8,9 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-
-	"RSSHub/internal/adapter/cli"
-	"RSSHub/internal/app/port"
 )
 
 func main() {
@@ -23,6 +22,8 @@ func main() {
 			log.Fatalf("Error: %v\n", err)
 		} else {
 			close()
+			// <-ctx.Done()
+			os.Exit(0)
 		}
 	}
 	<-ctx.Done()

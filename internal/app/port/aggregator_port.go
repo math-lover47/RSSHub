@@ -2,12 +2,14 @@ package port
 
 import (
 	"context"
+	"time"
 )
 
-type AggregatorIfc interface {
-	Start(ctx context.Context) error
+type AggregatorServiceIfc interface {
+	Run(ctx context.Context) error
 	Stop() error
-	SetWorker(numWorkers int)
-	Resize(numWorkers int) error
-	SetInterval(durationStr string)
+	SetWorkers(numWorkers int32)
+	GetWorkers() int32
+	SetInterval(timerInteval time.Duration)
+	GetInterval() time.Duration
 }

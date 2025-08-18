@@ -1,15 +1,15 @@
 package rss
 
 import (
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/models"
 	"context"
 	"encoding/json"
 	"log"
 	"log/slog"
 	"net"
 	"sync"
-
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/models"
+	"time"
 )
 
 const (
@@ -20,8 +20,8 @@ const (
 type ReaderSocket struct {
 	socket net.Listener
 
-	SW chan int
-	SI chan string
+	SW chan int32
+	SI chan time.Duration
 
 	wg  *sync.WaitGroup
 	ctx context.Context
@@ -36,8 +36,8 @@ func NewReaderSocket(ctx context.Context, wg *sync.WaitGroup, url string) (*Read
 		wg:     wg,
 		ctx:    ctx,
 		socket: socket,
-		SW:     make(chan int),
-		SI:     make(chan string),
+		SW:     make(chan int32),
+		SI:     make(chan time.Duration),
 	}, nil
 }
 
@@ -75,9 +75,6 @@ func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
 
 	switch msg.Type {
 	case SW:
-		if msg.SetWorkers <= 0 {
-			return
-		}
 		rs.SW <- msg.SetWorkers
 	case SI:
 		rs.SI <- msg.SetInterval
@@ -87,10 +84,10 @@ func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
 	}
 }
 
-func (rs *ReaderSocket) SetWorker() <-chan int {
+func (rs *ReaderSocket) SetWorker() <-chan int32 {
 	return rs.SW
 }
 
-func (rs *ReaderSocket) SetInterval() <-chan string {
+func (rs *ReaderSocket) SetInterval() <-chan time.Duration {
 	return rs.SI
 }

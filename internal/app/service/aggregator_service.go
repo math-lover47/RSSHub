@@ -143,18 +143,19 @@ func (as *AggregatorService) startWorkers() {
 
 // worker goroutine that process task from incoming job channel
 func (as *AggregatorService) worker() {
+	log := as.log.With("service", "worker")
 	defer as.wg.Done()
 
 	for {
 		select {
 		case feed, ok := <-as.jobs:
 			if !ok {
+				log.Info("end of the job")
 				return
 			}
 			as.processFeed(feed)
 		case <-as.close:
-			return
-		case <-as.ctx.Done():
+			log.Info("i am closed")
 			return
 		}
 	}

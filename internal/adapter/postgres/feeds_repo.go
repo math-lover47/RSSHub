@@ -1,11 +1,11 @@
 package postgres
 
 import (
+	"RSSHub/internal/models"
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
-
-	"RSSHub/internal/models"
 
 	"github.com/jackc/pgx/v4"
 	"github.com/jackc/pgx/v4/pgxpool"
@@ -13,10 +13,14 @@ import (
 
 type FeedsRepo struct {
 	Pool *pgxpool.Pool
+	log  *slog.Logger
 }
 
-func NewFeedsRepo(db *DB) *FeedsRepo {
-	return &FeedsRepo{Pool: db.Pool}
+func NewFeedsRepo(log *slog.Logger, db *DB) *FeedsRepo {
+	return &FeedsRepo{
+		Pool: db.Pool,
+		log:  log.With("repo", "ArticlesRepo"),
+	}
 }
 
 // Create save feed in db
@@ -43,7 +47,7 @@ func (fr *FeedsRepo) Create(ctx context.Context, feed *models.Feed) error {
 }
 
 // GetByName returns feed for given name
-func (fr *FeedsRepo) GetByName(ctx context.Context, name string) (*models.Feed, error) {
+func (fr *FeedsRepo) Get(ctx context.Context, name, url string) (*models.Feed, error) {
 	query := `
 		SELECT 
 			id, 
@@ -55,11 +59,11 @@ func (fr *FeedsRepo) GetByName(ctx context.Context, name string) (*models.Feed, 
 		FROM 
 			feeds
 		WHERE 
-			name = $1`
+			name = $1 OR url = $2`
 
 	feed := &models.Feed{}
 
-	err := fr.Pool.QueryRow(ctx, query, name).Scan(
+	err := fr.Pool.QueryRow(ctx, query, name, url).Scan(
 		&feed.ID,
 		&feed.CreatedAt,
 		&feed.UpdatedAt,
@@ -71,8 +75,9 @@ func (fr *FeedsRepo) GetByName(ctx context.Context, name string) (*models.Feed, 
 		if err == pgx.ErrNoRows {
 			return nil, pgx.ErrNoRows
 		}
-		return nil, fmt.Errorf("failed to get article by link: %w", err)
+		return nil, fmt.Errorf("failed to get article by name or url: %w", err)
 	}
+
 	return feed, nil
 }
 
@@ -93,6 +98,9 @@ func (fr *FeedsRepo) GetAll(ctx context.Context) ([]*models.Feed, error) {
 
 	rows, err := fr.Pool.Query(ctx, query)
 	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, pgx.ErrNoRows
+		}
 		return nil, fmt.Errorf("failed to get feeds by feed name: %w", err)
 	}
 	defer rows.Close()
@@ -134,6 +142,9 @@ func (fr *FeedsRepo) GetN(ctx context.Context, limit int) ([]*models.Feed, error
 
 	rows, err := fr.Pool.Query(ctx, query, limit)
 	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, pgx.ErrNoRows
+		}
 		return nil, fmt.Errorf("failed to get feeds by feed name: %w", err)
 	}
 	defer rows.Close()
@@ -176,9 +187,13 @@ func (fr *FeedsRepo) GetNOldest(ctx context.Context, limit int) ([]*models.Feed,
 
 	rows, err := fr.Pool.Query(ctx, query, limit)
 	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, pgx.ErrNoRows
+		}
 		return nil, fmt.Errorf("failed to get feeds by feed name: %w", err)
 	}
 	defer rows.Close()
+
 	var feeds []*models.Feed
 
 	for rows.Next() {

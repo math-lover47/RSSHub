@@ -1,6 +1,11 @@
 package cli
 
 import (
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
+	"RSSHub/internal/config"
 	"context"
 	"flag"
 	"fmt"
@@ -8,12 +13,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	"RSSHub/internal/adapter/postgres"
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/app/service"
-	"RSSHub/internal/config"
 )
 
 type CliHandler struct {
@@ -58,7 +57,7 @@ func Execute(ctx context.Context, log *slog.Logger) error {
 	}
 
 	// Repositories and services
-	feedsRepo := postgres.NewFeedsRepo(db)
+	feedsRepo := postgres.NewFeedsRepo(log, db)
 	feedsService := service.NewFeedsService(log, feedsRepo)
 	articlesRepo := postgres.NewArticlesRepo(log, db)
 	articlesService := service.NewArticlesService(articlesRepo, feedsRepo, log)
@@ -128,7 +127,7 @@ func (cli *CliHandler) SetInterval() error {
 	}
 
 	// User message
-	fmt.Println("new value set")
+	fmt.Println("Interval of fetching feeds changed from to %d minutes", timerInterval.Minutes)
 
 	return port.ErrCloseZeroExit
 }
@@ -152,7 +151,7 @@ func (cli *CliHandler) SetWorkers() error {
 		return errWriterSocket
 	}
 	// User message
-	fmt.Println("new value set")
+	fmt.Println("Number of workers changed to %d", numWorkers)
 	return port.ErrCloseZeroExit
 }
 
@@ -190,6 +189,8 @@ func (cli *CliHandler) List() error {
 		// User message
 		return err
 	}
+
+	fmt.Println("# Available RSS Feeds\n")
 
 	for i, feed := range feeds {
 		fmt.Printf("%d. Name: %s\n", i+1, feed.Name)

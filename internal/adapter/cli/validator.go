@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"strconv"
 	"time"
 )
 
@@ -64,17 +63,20 @@ var (
 	errWorkersSameVal  = errors.New("number of workers are not changed from previous value")
 	errWriterSocket    = errors.New("rss is not fetching or socket doesn't listening")
 	errCannotParse     = errors.New("cannot parse arguments")
+	errInvalidArgs     = errors.New("invalid arguments given")
 )
 
 func (cli *CliHandler) validateSetInterval() (time.Duration, error) {
-	if len(cli.args) < 1 {
-		return 0, errors.New("duration is required")
+	durStr := cli.fs.String("duration", "3m", "Interval between fetching feeds")
+	if err := cli.fs.Parse(cli.args); err != nil {
+		// User message
+		return 0, errCannotParse
 	}
 
-	newVal, err := time.ParseDuration(cli.args[0])
+	newVal, err := time.ParseDuration(*durStr)
 	if err != nil {
 		// User message
-		return 0, fmt.Errorf("interval has invalid time format: %s", cli.args[0])
+		return 0, fmt.Errorf("interval has invalid time format: %s", *durStr)
 	}
 
 	minVal, err := time.ParseDuration(minTimerInterval)
@@ -91,23 +93,16 @@ func (cli *CliHandler) validateSetInterval() (time.Duration, error) {
 	if newVal < minVal || newVal > maxVal {
 		// User message
 		return 0, fmt.Errorf("interval is out of possible range [%v, %v]: %v", minVal, maxVal, newVal)
-	} else if oldVal := cli.aggrService.GetInterval(); oldVal == newVal {
-		// User message
-		return 0, errIntervalSameVal
 	}
 
 	return newVal, nil
 }
 
 func (cli *CliHandler) validateSetWorkers() (int32, error) {
-	if len(cli.args) < 1 {
-		return 0, fmt.Errorf("number of workers is required")
-	}
-
-	newVal, err := strconv.Atoi(cli.args[0])
-	if err != nil {
+	num := cli.fs.Int("count", 3, "Number of workers to set")
+	if err := cli.fs.Parse(cli.args); err != nil {
 		// User message
-		return 0, fmt.Errorf("invalid input, it must be integer in range")
+		return 0, errCannotParse
 	}
 
 	if minNumWorkers < 1 || maxNumWorkers < 1 || maxNumWorkers <= minNumWorkers {
@@ -115,15 +110,11 @@ func (cli *CliHandler) validateSetWorkers() (int32, error) {
 		return 0, errors.New("number of workers config defined incorrectly")
 	}
 
-	if newVal < minNumWorkers || newVal > maxNumWorkers {
+	if *num < minNumWorkers || *num > maxNumWorkers {
 		// User message
-		return 0, fmt.Errorf("number of workers is out of possible range [%d, %d]: %d", minNumWorkers, maxNumWorkers, newVal)
-	} else if oldVal := int(cli.aggrService.GetWorkers()); oldVal == newVal {
-		// User message
-		return 0, errWorkersSameVal
+		return 0, fmt.Errorf("number of workers is out of possible range [%d, %d]: %d", minNumWorkers, maxNumWorkers, *num)
 	}
-
-	return int32(newVal), nil
+	return int32(*num), nil
 }
 
 func (cli *CliHandler) validateAdd() (string, string, error) {
@@ -143,17 +134,16 @@ func (cli *CliHandler) validateAdd() (string, string, error) {
 }
 
 func (cli *CliHandler) validateList() (int, error) {
-	nStr := cli.fs.String("num", "0", "Number of feeds to show")
+	num := cli.fs.Int("num", 0, "Number of feeds to show")
 	if err := cli.fs.Parse(cli.args); err != nil {
 		// User message
 		return 0, errCannotParse
 	}
-	n, err := strconv.Atoi(*nStr)
-	if err != nil {
+	if *num < 0 {
 		// User message
-		return 0, fmt.Errorf("invalid non-digit argument provided: %s", *nStr)
+		return 0, fmt.Errorf("cannot show negative number of feeds: %d", *num)
 	}
-	return n, nil
+	return *num, nil
 }
 
 func (cli *CliHandler) validateDelete() (string, error) {
@@ -173,18 +163,21 @@ func (cli *CliHandler) validateDelete() (string, error) {
 
 func (cli *CliHandler) validateArticles() (string, int, error) {
 	name := cli.fs.String("name", "", "Feed name")
-	num := cli.fs.Int("num", 3, "number of articles")
+	num := cli.fs.Int("num", 3, "Number of articles to show")
 
 	if err := cli.fs.Parse(cli.args); err != nil {
+		// User message
 		return "", 0, errCannotParse
 	}
 
 	if *name == "" {
+		// User message
 		return "", 0, fmt.Errorf("name of feed is required")
 	}
 
-	if *num <= 0 {
-		return "", 0, fmt.Errorf("number cannot be equal or less than 0")
+	if *num < 0 {
+		// User message
+		return "", 0, fmt.Errorf("cannot show negative number of articles: %d", *num)
 	}
 
 	return *name, *num, nil

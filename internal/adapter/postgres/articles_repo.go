@@ -1,13 +1,12 @@
 package postgres
 
 import (
+	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
-
-	"RSSHub/internal/models"
 
 	"github.com/jackc/pgx/v4"
 	"github.com/jackc/pgx/v4/pgxpool"
@@ -15,14 +14,12 @@ import (
 
 type ArticlesRepo struct {
 	Pool *pgxpool.Pool
-	Ctx  context.Context
 	log  *slog.Logger
 }
 
 func NewArticlesRepo(log *slog.Logger, db *DB) *ArticlesRepo {
 	return &ArticlesRepo{
 		Pool: db.Pool,
-		Ctx:  db.Ctx,
 		log:  log.With("repo", "ArticlesRepo"),
 	}
 }
@@ -95,8 +92,10 @@ func (fr *ArticlesRepo) CreateBatch(ctx context.Context, articles []*models.Arti
 	return nil
 }
 
-// GetByLink return article for given link
-func (fr *ArticlesRepo) GetByLink(ctx context.Context, link string) (*models.Article, error) {
+// GetAllByFeedId return all articles for given feed id
+func (fr *ArticlesRepo) GetAllByFeedId(ctx context.Context, feedId string) ([]*models.Article, error) {
+	log := fr.log.With("op", "GetAllByFeedId")
+
 	query := `
 		SELECT 
 			id, 
@@ -110,52 +109,69 @@ func (fr *ArticlesRepo) GetByLink(ctx context.Context, link string) (*models.Art
 		FROM 
 			articles
 		WHERE 
-			link = $1`
+			feed_id = $1
+		ORDER BY 
+			created_at DESC`
 
-	article := &models.Article{}
-
-	err := fr.Pool.QueryRow(ctx, query, link).Scan(
-		&article.ID,
-		&article.CreatedAt,
-		&article.UpdatedAt,
-		&article.Title,
-		&article.Link,
-		&article.PublishedAt,
-		&article.Description,
-		&article.FeedID,
-	)
+	rows, err := fr.Pool.Query(ctx, query, feedId)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return nil, nil
+			return nil, pgx.ErrNoRows
 		}
 		return nil, fmt.Errorf("failed to get article by link: %w", err)
 	}
-	return article, nil
+
+	defer rows.Close()
+	var articles []*models.Article
+
+	for rows.Next() {
+		article := &models.Article{}
+		if err := rows.Scan(
+			&article.ID,
+			&article.CreatedAt,
+			&article.UpdatedAt,
+			&article.Title,
+			&article.Link,
+			&article.PublishedAt,
+			&article.Description,
+			&article.FeedID,
+		); err != nil {
+			log.Warn("cannot scan", "error", err)
+			return nil, err
+		}
+		articles = append(articles, article)
+	}
+
+	return articles, nil
 }
 
-func (fr *ArticlesRepo) GetByFeedId(ctx context.Context, feedId string, num int) ([]models.Article, error) {
-	log := fr.log.With("op", "GetByFeedId")
+func (fr *ArticlesRepo) GetNByFeedId(ctx context.Context, feedId string, limit int) ([]*models.Article, error) {
+	log := fr.log.With("op", "GetNByFeedId")
 	q := `SELECT
- id,
- created_at,
- updated_at,
- title,
- link,
- published_at,
- description
-FROM articles
-WHERE feed_id = $1
-ORDER BY created_at DESC 
-LIMIT $2
-;
-`
-	articles := make([]models.Article, 0)
-	row, err := fr.Pool.Query(ctx, q, feedId, num)
+			id,
+			created_at,
+			updated_at,
+			title,
+			link,
+			published_at,
+			description
+			FROM articles
+		WHERE 
+			feed_id = $1
+		ORDER BY 
+			created_at DESC 
+		LIMIT $2`
+
+	articles := make([]*models.Article, 0)
+	row, err := fr.Pool.Query(ctx, q, feedId, limit)
 	if err != nil {
-		return []models.Article{}, err
+		if err == pgx.ErrNoRows {
+			return nil, pgx.ErrNoRows
+		}
+		return nil, err
 	}
 	for row.Next() {
-		article := models.Article{}
+		article := &models.Article{}
 		err := row.Scan(&article.ID,
 			&article.CreatedAt,
 			&article.UpdatedAt,

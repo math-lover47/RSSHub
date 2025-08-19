@@ -1,6 +1,10 @@
 package service
 
 import (
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log/slog"
@@ -8,11 +12,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 )
 
 const (
@@ -200,6 +199,7 @@ func (as *AggregatorService) runFetchLoop() {
 			if err != nil {
 				log.Warn("cannot remove url socket", "error", err)
 			}
+			as.Stop()
 			return
 		// send task to jobs by certain interval
 		case <-as.ticker.C:
@@ -216,12 +216,6 @@ func (as *AggregatorService) runFetchLoop() {
 				log.Warn("cannot get number of worker")
 			}
 			as.SetWorkers(numWorkersStr)
-		// log error
-		case errorMessage, ok := <-as.readerSocket.Errors():
-			if !ok {
-				log.Warn("cannot get error")
-			}
-			as.LogError(errorMessage)
 		}
 	}
 }
@@ -275,12 +269,6 @@ func (as *AggregatorService) SetWorkers(numWorkers int32) {
 	log.Info("Number of workers changed", "from", oldVal, "to", as.numWorkers)
 }
 
-func (as *AggregatorService) GetWorkers() int32 {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-	return as.numWorkers
-}
-
 // SetInterval validates durationStr and updates its value
 func (as *AggregatorService) SetInterval(timerInteval time.Duration) {
 	as.mu.Lock()
@@ -304,24 +292,4 @@ func (as *AggregatorService) SetInterval(timerInteval time.Duration) {
 
 	// Dev message
 	log.Info("Interval of fetching feeds changed", "from", oldVal, "to", newVal)
-}
-
-func (as *AggregatorService) GetInterval() time.Duration {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-	return as.timerInterval
-}
-
-func (as *AggregatorService) LogError(err models.ErrorMessage) {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-
-	// Convert arguments to a single comma-separated string
-	argStr := ""
-	for i := 0; i < len(err.Arguments); i += 2 {
-		argStr += fmt.Sprintf("%v=[%v], ", err.Arguments[i], err.Arguments[i+1])
-	}
-
-	// Log the message with formatted arguments
-	as.log.Info(err.Message, "args", argStr)
 }

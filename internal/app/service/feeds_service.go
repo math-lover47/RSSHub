@@ -1,14 +1,13 @@
 package service
 
 import (
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/models"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/models"
 
 	"github.com/jackc/pgx/v4"
 )
@@ -28,24 +27,27 @@ func NewFeedsService(log *slog.Logger, feedsRepo port.FeedsRepoIfc) port.FeedsSe
 func (fs *FeedsService) AddFeed(ctx context.Context, name, url string) error {
 	log := fs.log.With("op", "AddFeed")
 
-	existing, err := fs.feedsRepo.GetByName(ctx, name)
-	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			// Dev message
-			log.Warn("failed to check existing of feed", "error", err)
-			return fmt.Errorf("failed to check existing feed: %w", err)
-		}
+	existingFeed, err := fs.feedsRepo.Get(ctx, name, url)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		// Dev message
+		log.Warn("failed to check existing of feed", "error", err)
+		// User message
+		return fmt.Errorf("failed to check existing feed: %w", err)
 	}
-
-	if errors.Is(err, pgx.ErrNoRows) && existing != nil {
+	if existingFeed != nil {
+		// Dev message
 		log.Warn("feed already in db", "name", name, "url", url)
-		return fmt.Errorf("feed with name '%s' already exists", name)
+		// User message
+		return fmt.Errorf("feed with name '%s' and url '%s' already exists: \nexistingFeedName '%s', existingFeedURL '%s'", name, url, existingFeed.Name, existingFeed.URL)
 	}
 
-	// gets rssFeed from given url in xml format
+	// validate url of feed
 	_, err = rss.NewParser().FetchFeed(url)
 	if err != nil {
-		return err
+		// Dev message
+		log.Warn("invalid url", "name", name, "url", url)
+		// User message
+		return fmt.Errorf("cannot parse feed with invalid url '%s'", url)
 	}
 
 	feed := &models.Feed{
@@ -72,7 +74,7 @@ func (fs *FeedsService) ListFeeds(ctx context.Context, limit int) ([]*models.Fee
 func (fs *FeedsService) DeleteFeed(ctx context.Context, name string) error {
 	log := fs.log.With("op", "DeleteFeed")
 
-	feed, err := fs.feedsRepo.GetByName(ctx, name)
+	feed, err := fs.feedsRepo.Get(ctx, name, "")
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return port.ErrNoFeed

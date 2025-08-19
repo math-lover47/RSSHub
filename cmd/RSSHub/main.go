@@ -1,17 +1,15 @@
 package main
 
 import (
+	"RSSHub/internal/adapter/cli"
+	"RSSHub/internal/app/port"
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
-
-	"RSSHub/internal/adapter/cli"
-	"RSSHub/internal/app/port"
 )
 
 func main() {
@@ -32,5 +30,4 @@ func main() {
 		}
 	}
 	<-ctx.Done()
-	fmt.Println("Graceful shutdown: aggregator stopped")
 }

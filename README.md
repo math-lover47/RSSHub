@@ -31,14 +31,20 @@ This tool is designed for anyone who wants to **centralize their news consumptio
 
 ```
 .
-├── cmd/             # Main CLI entrypoint
-├── internal/        # Core business logic
-│   ├── adapter/     # Database adapters (PostgreSQL)
-│   ├── config/      # Application configuration
-│   └── service/     # Aggregator, feed, and article services
-├── migrations/      # SQL schema migrations
-├── docker-compose.yml
-└── README.md
+├── cmd
+│   └── RSSHub         # Entry point of CLI application
+├── internal           # Application logic
+│   ├── adapter        # Adapters to integrate with external systems
+│   │   ├── cli        # CLI-related functionalities
+│   │   ├── postgres   # Postgres database interaction layer
+│   │   └── rss        # RSS-related integration
+│   ├── app            # Core business logic and service layers of the application
+│   │   ├── port       # Defines the "ports" or interfaces that the app exposes
+│   │   └── service    # Contains the main business logic services that implement the defined interfaces
+│   ├── config         # Configuration files and environment variable handling for the app.
+│   └── models         # Defines the application models, e.g., Feed, Article, User, etc.
+├── migrations         # SQL schema migrations
+...
 ```
 
 ---
@@ -82,34 +88,45 @@ go build -o rsshub .
 
 ### 4. Run Commands
 
-Add a feed:
-
-```sh
-./rsshub add --name "tech-crunch" --url "https://techcrunch.com/feed/"
-```
-
 Start background fetching:
 
 ```sh
 ./rsshub fetch
 ```
 
+Add a feeds:
+
+```sh
+./rsshub add --name "Tech Crunch" --url "https://techcrunch.com/feed/"
+./rsshub add --name "Hacker News" --url "https://news.ycombinator.com/rss"
+./rsshub add --name "UN News" --url "https://news.un.org/feed/subscribe/ru/news/all/rss.xml"
+./rsshub add --name "BBC News" --url "https://feeds.bbci.co.uk/news/world/rss.xml"
+./rsshub add --name "Ars Technica" --url "http://feeds.arstechnica.com/arstechnica/index"
+./rsshub add --name "The Verge" --url "https://www.theverge.com/rss/index.xml"
+```
+
 Change interval dynamically:
 
 ```sh
-./rsshub set-interval 2m
+./rsshub set-interval --duration 2m
 ```
 
 Resize workers dynamically:
 
 ```sh
-./rsshub set-workers 5
+./rsshub set-workers --count 5
+```
+
+Delete feeds:
+
+```sh
+./rsshub delete --name "Tech Crunch"
 ```
 
 List feeds:
 
 ```sh
-./rsshub list
+./rsshub list --num 3
 ```
 
 View latest articles:
@@ -191,9 +208,8 @@ View latest articles:
 * Avoid hammering RSS sources — respect fetch intervals
 * Keep migrations up to date
 
----
+## 🧩 Future improvements
 
-## 📄 License
-
-MIT License – feel free to use and modify.
+* Implement a Web API for external access
+* Add a Telegram bot to notify users about new articles
 

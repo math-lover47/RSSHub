@@ -66,14 +66,6 @@ func (as *AggregatorService) Run(ctx context.Context) error {
 
 	log := as.log.With("op", "Run")
 
-	// creates local unix socket for terminal readings
-	rs, err := rss.NewReaderSocket(ctx, as.wg, urlSocket)
-	if err != nil {
-		// if socket already exist return error
-		return err
-	}
-
-	as.readerSocket = rs
 	// initialize Aggregator params for worker pool
 	as.ctx, as.cancel = context.WithCancel(ctx)
 	as.jobs = make(chan *models.Feed, jobsSize)
@@ -85,6 +77,16 @@ func (as *AggregatorService) Run(ctx context.Context) error {
 
 	as.wg.Add(2)
 	go as.runFetchLoop()
+
+	// creates local unix socket for terminal readings
+	rs, err := rss.NewReaderSocket(ctx, as.wg, urlSocket)
+	if err != nil {
+		// if socket already exist return error
+		return err
+	}
+
+	as.readerSocket = rs
+
 	go as.readerSocket.Run()
 
 	// User message
@@ -103,13 +105,27 @@ func (as *AggregatorService) Stop() error {
 
 	log := as.log.With("op", "Stop")
 
+	// Stop the ticker and cancel context
 	as.ticker.Stop()
 	as.cancel()
+
+	// Close the jobs channels
 	close(as.jobs)
+
+	// Stop the socker reader
+	as.readerSocket.Stop()
+
+	// Wait for all workers to finish
 	as.wg.Wait()
 
+	// Remove the Unix socket if it exists
+	err := os.Remove(urlSocket)
+	if err != nil {
+		log.Warn("cannot remove url socket", "error", err)
+	}
+
 	// User message
-	fmt.Print("Graceful shutdown: aggregator stopped")
+	fmt.Println("Graceful shutdown: aggregator stopped")
 
 	// Dev message
 	log.Info("Graceful shutdown: aggregator stopped")
@@ -195,11 +211,6 @@ func (as *AggregatorService) runFetchLoop() {
 		select {
 		// ensures that Unix socket are cleaned up on graceful shutdown
 		case <-as.ctx.Done():
-			err := os.Remove(urlSocket)
-			if err != nil {
-				log.Warn("cannot remove url socket", "error", err)
-			}
-			as.Stop()
 			return
 		// send task to jobs by certain interval
 		case <-as.ticker.C:

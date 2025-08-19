@@ -43,8 +43,6 @@ func NewReaderSocket(ctx context.Context, wg *sync.WaitGroup, url string) (*Read
 
 func (rs *ReaderSocket) Run() {
 	defer rs.wg.Done()
-	defer rs.socket.Close()
-
 	for {
 		conn, err := rs.socket.Accept()
 		if err != nil {
@@ -63,8 +61,11 @@ func (rs *ReaderSocket) Run() {
 	}
 }
 
+func (rs *ReaderSocket) Stop() {
+	rs.socket.Close()
+}
+
 func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
-	defer wg.Done()
 	defer conn.Close()
 
 	msg := models.Msg{}

@@ -14,6 +14,7 @@ var (
 
 type ReaderSocket interface {
 	Run()
+	Stop()
 	SetWorker() <-chan int32
 	SetInterval() <-chan time.Duration
 }

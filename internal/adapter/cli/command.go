@@ -103,7 +103,8 @@ func (cli *CliHandler) Fetch() error {
 	if err := cli.aggrService.Run(cli.ctx); err != nil {
 		return err
 	}
-	return nil
+	<-cli.ctx.Done() // wait for signal
+	return cli.aggrService.Stop()
 }
 
 // SetInterval handles "set-interval" command

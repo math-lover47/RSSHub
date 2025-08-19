@@ -132,7 +132,7 @@ List feeds:
 View latest articles:
 
 ```sh
-./rsshub articles --feed-name "tech-crunch" --num 5
+./rsshub articles --name "tech-crunch" --num 5
 ```
 
 ---

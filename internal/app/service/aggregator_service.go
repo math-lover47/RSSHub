@@ -105,6 +105,12 @@ func (as *AggregatorService) Stop() error {
 
 	log := as.log.With("op", "Stop")
 
+	// Remove the Unix socket if it exists
+	err := os.Remove(urlSocket)
+	if err != nil {
+		log.Warn("cannot remove url socket", "error", err)
+	}
+
 	// Stop the ticker and cancel context
 	as.ticker.Stop()
 	as.cancel()
@@ -112,17 +118,10 @@ func (as *AggregatorService) Stop() error {
 	// Close the jobs channels
 	close(as.jobs)
 
-	// Stop the socker reader
 	as.readerSocket.Stop()
 
 	// Wait for all workers to finish
 	as.wg.Wait()
-
-	// Remove the Unix socket if it exists
-	err := os.Remove(urlSocket)
-	if err != nil {
-		log.Warn("cannot remove url socket", "error", err)
-	}
 
 	// User message
 	fmt.Println("Graceful shutdown: aggregator stopped")
@@ -180,18 +179,14 @@ func (as *AggregatorService) processFeed(feed *models.Feed) {
 		return
 	}
 
-	ctx, cancel1 := context.WithTimeout(as.ctx, time.Second*5)
-	defer cancel1()
 	// save those articles in db
-	if err := as.articlesRepo.CreateBatch(ctx, articles); err != nil {
+	if err := as.articlesRepo.CreateBatch(as.ctx, articles); err != nil {
 		log.Warn("Failed to save articles", "feed name", feed.Name, "error", err)
 		return
 	}
 
-	ctx, cancel2 := context.WithTimeout(as.ctx, time.Second*5)
-	defer cancel2()
 	// update feed audition data
-	if err := as.feedsRepo.Update(ctx, feed); err != nil {
+	if err := as.feedsRepo.Update(as.ctx, feed); err != nil {
 		log.Warn("Failed to update feed", "feed name", feed.Name, "error", err)
 		return
 	}

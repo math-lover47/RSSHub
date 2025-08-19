@@ -66,6 +66,7 @@ func (rs *ReaderSocket) Stop() {
 }
 
 func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
+	defer rs.wg.Done()
 	defer conn.Close()
 
 	msg := models.Msg{}

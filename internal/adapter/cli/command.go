@@ -28,6 +28,8 @@ type CliHandler struct {
 	writer          *rss.WriterSocket
 }
 
+const waitTime = 5
+
 // Execute run CLI application
 func Execute(ctx context.Context, log *slog.Logger) error {
 	// Centralized command parsing
@@ -128,7 +130,7 @@ func (cli *CliHandler) SetInterval() error {
 	}
 
 	// User message
-	fmt.Println("Interval of fetching feeds changed from to %d minutes", timerInterval.Minutes)
+	fmt.Printf("Interval of fetching feeds changed to %v minutes...\n", timerInterval.Minutes())
 
 	return port.ErrCloseZeroExit
 }
@@ -152,7 +154,7 @@ func (cli *CliHandler) SetWorkers() error {
 		return errWriterSocket
 	}
 	// User message
-	fmt.Println("Number of workers changed to %d", numWorkers)
+	fmt.Printf("Number of workers changed to %d...\n", numWorkers)
 	return port.ErrCloseZeroExit
 }
 
@@ -164,13 +166,15 @@ func (cli *CliHandler) Add() error {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(cli.ctx, time.Second*5)
+	ctx, cancel := context.WithTimeout(cli.ctx, waitTime*time.Second)
 	defer cancel()
 
 	if err := cli.feedsService.AddFeed(ctx, name, url); err != nil {
 		// User message
 		return err
 	}
+
+	fmt.Printf("Feed [%s] was added...\n", name)
 	return port.ErrCloseZeroExit
 }
 
@@ -182,7 +186,7 @@ func (cli *CliHandler) List() error {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(cli.ctx, time.Second*5)
+	ctx, cancel := context.WithTimeout(cli.ctx, waitTime*time.Second)
 	defer cancel()
 
 	feeds, err := cli.feedsService.ListFeeds(ctx, n)
@@ -209,7 +213,7 @@ func (cli *CliHandler) Delete() error {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(cli.ctx, time.Second*5)
+	ctx, cancel := context.WithTimeout(cli.ctx, waitTime*time.Second)
 	defer cancel()
 
 	if err := cli.feedsService.DeleteFeed(ctx, name); err != nil {
@@ -218,7 +222,7 @@ func (cli *CliHandler) Delete() error {
 	}
 
 	// User message
-	fmt.Printf("%s successfully deleted\n", name)
+	fmt.Printf("Feed [%s] was deleted...\n", name)
 	return port.ErrCloseZeroExit
 }
 
@@ -231,7 +235,10 @@ func (cli *CliHandler) Articles() error {
 		return err
 	}
 
-	articles, err := cli.articlesService.GetArticles(cli.ctx, name, num)
+	ctx, cancel := context.WithTimeout(cli.ctx, waitTime*time.Second)
+	defer cancel()
+
+	articles, err := cli.articlesService.GetArticles(ctx, name, num)
 	if err != nil {
 		log.Warn("error to get articles", "error", err)
 		return err

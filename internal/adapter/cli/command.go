@@ -130,7 +130,7 @@ func (cli *CliHandler) SetInterval() error {
 	}
 
 	// User message
-	fmt.Printf("Interval of fetching feeds changed to %v minutes...\n", timerInterval.Minutes())
+	fmt.Printf("Interval of fetching feeds changed from to %.2f minutes\n", timerInterval.Minutes())
 
 	return port.ErrCloseZeroExit
 }
@@ -154,7 +154,7 @@ func (cli *CliHandler) SetWorkers() error {
 		return errWriterSocket
 	}
 	// User message
-	fmt.Printf("Number of workers changed to %d...\n", numWorkers)
+	fmt.Printf("Number of workers changed to %d\n", numWorkers)
 	return port.ErrCloseZeroExit
 }
 
@@ -195,7 +195,7 @@ func (cli *CliHandler) List() error {
 		return err
 	}
 
-	fmt.Println("# Available RSS Feeds\n")
+	fmt.Printf("# Available RSS Feeds\n\n")
 
 	for i, feed := range feeds {
 		fmt.Printf("%d. Name: %s\n", i+1, feed.Name)

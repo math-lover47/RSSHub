@@ -151,9 +151,9 @@ func (as *AggregatorService) worker() {
 				return
 			}
 			as.processFeed(feed)
-		case <-as.close:
-			return
 		case <-as.ctx.Done():
+			return
+		case <-as.close:
 			return
 		}
 	}

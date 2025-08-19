@@ -199,7 +199,7 @@ View latest articles:
 
 ## 👥 Contributors
 
-* **Arsen**  
+* <a href="https://github.com/math-lover47">**Arsen**</a>  
 * <a href="http://github.com/barcek2281">**Ayanat**</a>
 
 ---

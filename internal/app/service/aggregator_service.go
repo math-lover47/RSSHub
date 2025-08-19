@@ -55,6 +55,7 @@ func NewAggregator(
 		mu:            &sync.Mutex{},
 		wg:            &sync.WaitGroup{},
 		log:           log.With("service", "aggregator"),
+		
 	}
 }
 
@@ -75,7 +76,7 @@ func (as *AggregatorService) Run(ctx context.Context) error {
 	// run worker pool
 	as.startWorkers()
 
-	as.wg.Add(2)
+	as.wg.Add(1)
 	go as.runFetchLoop()
 
 	// creates local unix socket for terminal readings
@@ -86,6 +87,7 @@ func (as *AggregatorService) Run(ctx context.Context) error {
 	}
 
 	as.readerSocket = rs
+	as.wg.Add(1)
 
 	go as.readerSocket.Run()
 
@@ -148,12 +150,13 @@ func (as *AggregatorService) worker() {
 		select {
 		case feed, ok := <-as.jobs:
 			if !ok {
+				slog.Info("i am closed")
 				return
 			}
 			as.processFeed(feed)
-		case <-as.ctx.Done():
-			return
+			slog.Info("i did one work")
 		case <-as.close:
+			slog.Info("i am closed")
 			return
 		}
 	}
@@ -262,7 +265,7 @@ func (as *AggregatorService) SetWorkers(numWorkers int32) {
 			go as.worker()
 		}
 	} else {
-		diff := as.numWorkers - numWorkers
+		diff := oldVal - numWorkers
 		for i := 0; i < int(diff); i++ {
 			as.close <- struct{}{}
 		}

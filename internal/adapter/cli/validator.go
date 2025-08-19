@@ -99,7 +99,7 @@ func (cli *CliHandler) validateSetInterval() (time.Duration, error) {
 }
 
 func (cli *CliHandler) validateSetWorkers() (int32, error) {
-	num := cli.fs.Int("count", 3, "Number of workers to set")
+	num := cli.fs.Int("count", 0, "Number of workers to set")
 	if err := cli.fs.Parse(cli.args); err != nil {
 		// User message
 		return 0, errCannotParse
@@ -108,6 +108,10 @@ func (cli *CliHandler) validateSetWorkers() (int32, error) {
 	if minNumWorkers < 1 || maxNumWorkers < 1 || maxNumWorkers <= minNumWorkers {
 		// User message
 		return 0, errors.New("number of workers config defined incorrectly")
+	}
+
+	if *num == 0 {
+		return 0, fmt.Errorf("--count argument is required, use set-workers --help")
 	}
 
 	if *num < minNumWorkers || *num > maxNumWorkers {

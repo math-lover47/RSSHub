@@ -72,6 +72,7 @@ docker-compose up --build
 This launches:
 
 * **PostgreSQL** (port `5432`)
+* **Migrate** (migrate every database scheme)
 * **RSSHub CLI** (runs inside container)
 
 ---
@@ -94,7 +95,7 @@ Start background fetching:
 ./rsshub fetch
 ```
 
-Add a feeds:
+Add a feeds (another terminal):
 
 ```sh
 ./rsshub add --name "Tech Crunch" --url "https://techcrunch.com/feed/"
@@ -169,8 +170,9 @@ View latest articles:
 | id          | UUID      | Primary key  |
 | name        | TEXT      | Feed name    |
 | url         | TEXT      | RSS feed URL |
-| created_at  | TIMESTAMP | Added time   |
-| updated_at  | TIMESTAMP | Last update  |
+| created_at  | TIMESTAMPZ | Added time   |
+| updated_at  | TIMESTAMPZ | Last update  |
+| last_fetched_at | TIMESTAMPZ | last fetched| 
 
 **Articles Table**
 
@@ -180,7 +182,7 @@ View latest articles:
 | title         | TEXT      | Article title         |
 | link          | TEXT      | Article URL           |
 | description   | TEXT      | Summary               |
-| published_at  | TIMESTAMP | Original publish time |
+| published_at  | TIMESTAMPZ | Original publish time |
 | feed_id       | UUID      | Foreign key to feeds  |
 
 ---
@@ -190,6 +192,7 @@ View latest articles:
 `docker-compose.yml` spins up:
 
 * **PostgreSQL** database
+* **Migrate** migration
 * **RSSHub CLI** for local testing
 
 ---
@@ -197,7 +200,7 @@ View latest articles:
 ## 👥 Contributors
 
 * **Arsen**  
-* **Ayanat**
+* <a href="http://github.com/barcek2281">**Ayanat**</a>
 
 ---
 
@@ -210,6 +213,6 @@ View latest articles:
 
 ## 🧩 Future improvements
 
-* Implement a Web API for external access
+* Implement a Web API for external access 
 * Add a Telegram bot to notify users about new articles
 

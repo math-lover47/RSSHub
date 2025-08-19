@@ -1,2 +1,2 @@
 build:
-	go build -o rss ./cmd/RSSHub/main.go
+	go build -o rsshub ./cmd/RSSHub/main.go

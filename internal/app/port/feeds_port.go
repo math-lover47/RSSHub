@@ -1,17 +1,16 @@
 package port
 
 import (
+	"RSSHub/internal/models"
 	"context"
 	"errors"
-
-	"RSSHub/internal/models"
 )
 
 var ErrNoFeed = errors.New("feed doesn't exist")
 
 type FeedsRepoIfc interface {
 	Create(ctx context.Context, feed *models.Feed) error
-	GetByName(ctx context.Context, name string) (*models.Feed, error)
+	Get(ctx context.Context, name, url string) (*models.Feed, error)
 	GetAll(ctx context.Context) ([]*models.Feed, error)
 	GetN(ctx context.Context, limit int) ([]*models.Feed, error)
 	GetNOldest(ctx context.Context, n int) ([]*models.Feed, error)

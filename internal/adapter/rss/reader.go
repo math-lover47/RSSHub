@@ -1,6 +1,8 @@
 package rss
 
 import (
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/models"
 	"context"
 	"encoding/json"
 	"log"
@@ -8,23 +10,18 @@ import (
 	"net"
 	"sync"
 	"time"
-
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/models"
 )
 
 const (
-	SW   = "SW"
-	SI   = "SI"
-	SERR = "SERR"
+	SW = "SW"
+	SI = "SI"
 )
 
 type ReaderSocket struct {
 	socket net.Listener
 
-	SW   chan int32
-	SI   chan time.Duration
-	SERR chan models.ErrorMessage
+	SW chan int32
+	SI chan time.Duration
 
 	wg  *sync.WaitGroup
 	ctx context.Context
@@ -41,14 +38,11 @@ func NewReaderSocket(ctx context.Context, wg *sync.WaitGroup, url string) (*Read
 		socket: socket,
 		SW:     make(chan int32),
 		SI:     make(chan time.Duration),
-		SERR:   make(chan models.ErrorMessage),
 	}, nil
 }
 
 func (rs *ReaderSocket) Run() {
 	defer rs.wg.Done()
-	defer rs.socket.Close()
-
 	for {
 		conn, err := rs.socket.Accept()
 		if err != nil {
@@ -67,16 +61,17 @@ func (rs *ReaderSocket) Run() {
 	}
 }
 
+func (rs *ReaderSocket) Stop() {
+	rs.socket.Close()
+}
+
 func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
-	defer wg.Done()
+	defer rs.wg.Done()
 	defer conn.Close()
 
 	msg := models.Msg{}
 	if err := json.NewDecoder(conn).Decode(&msg); err != nil {
 		conn.Close() // Close the connection after error
-		// if err == io.EOF {
-		// 	return
-		// }
 		slog.Warn("cannot read from json", "error", err)
 		return
 	}
@@ -86,8 +81,6 @@ func (rs *ReaderSocket) Handle(wg *sync.WaitGroup, conn net.Conn) {
 		rs.SW <- msg.SetWorkers
 	case SI:
 		rs.SI <- msg.SetInterval
-	case SERR:
-		rs.SERR <- msg.Errors
 	default:
 		slog.Warn("cannot understand type of message", "type", msg.Type)
 		return
@@ -100,8 +93,4 @@ func (rs *ReaderSocket) SetWorker() <-chan int32 {
 
 func (rs *ReaderSocket) SetInterval() <-chan time.Duration {
 	return rs.SI
-}
-
-func (rs *ReaderSocket) Errors() <-chan models.ErrorMessage {
-	return rs.SERR
 }

@@ -1,6 +1,10 @@
 package service
 
 import (
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log/slog"
@@ -8,11 +12,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 )
 
 const (
@@ -67,14 +66,6 @@ func (as *AggregatorService) Run(ctx context.Context) error {
 
 	log := as.log.With("op", "Run")
 
-	// creates local unix socket for terminal readings
-	rs, err := rss.NewReaderSocket(ctx, as.wg, urlSocket)
-	if err != nil {
-		// if socket already exist return error
-		return err
-	}
-
-	as.readerSocket = rs
 	// initialize Aggregator params for worker pool
 	as.ctx, as.cancel = context.WithCancel(ctx)
 	as.jobs = make(chan *models.Feed, jobsSize)
@@ -86,6 +77,16 @@ func (as *AggregatorService) Run(ctx context.Context) error {
 
 	as.wg.Add(2)
 	go as.runFetchLoop()
+
+	// creates local unix socket for terminal readings
+	rs, err := rss.NewReaderSocket(ctx, as.wg, urlSocket)
+	if err != nil {
+		// if socket already exist return error
+		return err
+	}
+
+	as.readerSocket = rs
+
 	go as.readerSocket.Run()
 
 	// User message
@@ -104,13 +105,26 @@ func (as *AggregatorService) Stop() error {
 
 	log := as.log.With("op", "Stop")
 
+	// Remove the Unix socket if it exists
+	err := os.Remove(urlSocket)
+	if err != nil {
+		log.Warn("cannot remove url socket", "error", err)
+	}
+
+	// Stop the ticker and cancel context
 	as.ticker.Stop()
 	as.cancel()
+
+	// Close the jobs channels
 	close(as.jobs)
+
+	as.readerSocket.Stop()
+
+	// Wait for all workers to finish
 	as.wg.Wait()
 
 	// User message
-	fmt.Print("Graceful shutdown: aggregator stopped")
+	fmt.Println("Graceful shutdown: aggregator stopped")
 
 	// Dev message
 	log.Info("Graceful shutdown: aggregator stopped")
@@ -137,9 +151,9 @@ func (as *AggregatorService) worker() {
 				return
 			}
 			as.processFeed(feed)
-		case <-as.close:
-			return
 		case <-as.ctx.Done():
+			return
+		case <-as.close:
 			return
 		}
 	}
@@ -165,18 +179,14 @@ func (as *AggregatorService) processFeed(feed *models.Feed) {
 		return
 	}
 
-	ctx, cancel1 := context.WithTimeout(as.ctx, time.Second*5)
-	defer cancel1()
 	// save those articles in db
-	if err := as.articlesRepo.CreateBatch(ctx, articles); err != nil {
+	if err := as.articlesRepo.CreateBatch(as.ctx, articles); err != nil {
 		log.Warn("Failed to save articles", "feed name", feed.Name, "error", err)
 		return
 	}
 
-	ctx, cancel2 := context.WithTimeout(as.ctx, time.Second*5)
-	defer cancel2()
 	// update feed audition data
-	if err := as.feedsRepo.Update(ctx, feed); err != nil {
+	if err := as.feedsRepo.Update(as.ctx, feed); err != nil {
 		log.Warn("Failed to update feed", "feed name", feed.Name, "error", err)
 		return
 	}
@@ -196,10 +206,6 @@ func (as *AggregatorService) runFetchLoop() {
 		select {
 		// ensures that Unix socket are cleaned up on graceful shutdown
 		case <-as.ctx.Done():
-			err := os.Remove(urlSocket)
-			if err != nil {
-				log.Warn("cannot remove url socket", "error", err)
-			}
 			return
 		// send task to jobs by certain interval
 		case <-as.ticker.C:
@@ -216,12 +222,6 @@ func (as *AggregatorService) runFetchLoop() {
 				log.Warn("cannot get number of worker")
 			}
 			as.SetWorkers(numWorkersStr)
-		// log error
-		case errorMessage, ok := <-as.readerSocket.Errors():
-			if !ok {
-				log.Warn("cannot get error")
-			}
-			as.LogError(errorMessage)
 		}
 	}
 }
@@ -275,12 +275,6 @@ func (as *AggregatorService) SetWorkers(numWorkers int32) {
 	log.Info("Number of workers changed", "from", oldVal, "to", as.numWorkers)
 }
 
-func (as *AggregatorService) GetWorkers() int32 {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-	return as.numWorkers
-}
-
 // SetInterval validates durationStr and updates its value
 func (as *AggregatorService) SetInterval(timerInteval time.Duration) {
 	as.mu.Lock()
@@ -304,24 +298,4 @@ func (as *AggregatorService) SetInterval(timerInteval time.Duration) {
 
 	// Dev message
 	log.Info("Interval of fetching feeds changed", "from", oldVal, "to", newVal)
-}
-
-func (as *AggregatorService) GetInterval() time.Duration {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-	return as.timerInterval
-}
-
-func (as *AggregatorService) LogError(err models.ErrorMessage) {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-
-	// Convert arguments to a single comma-separated string
-	argStr := ""
-	for i := 0; i < len(err.Arguments); i += 2 {
-		argStr += fmt.Sprintf("%v=[%v], ", err.Arguments[i], err.Arguments[i+1])
-	}
-
-	// Log the message with formatted arguments
-	as.log.Info(err.Message, "args", argStr)
 }

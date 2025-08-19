@@ -1,11 +1,6 @@
 package cli
 
 import (
-	"RSSHub/internal/adapter/postgres"
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/app/service"
-	"RSSHub/internal/config"
 	"context"
 	"flag"
 	"fmt"
@@ -13,6 +8,12 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
+	"RSSHub/internal/config"
 )
 
 type CliHandler struct {
@@ -25,7 +26,7 @@ type CliHandler struct {
 	aggrService     port.AggregatorServiceIfc
 	feedsService    port.FeedsServiceIfc
 	articlesService port.ArticlesServiceIfc
-	writer          rss.WriterSocket
+	writer          *rss.WriterSocket
 }
 
 // Execute run CLI application
@@ -59,8 +60,8 @@ func Execute(ctx context.Context, log *slog.Logger) error {
 	// Repositories and services
 	feedsRepo := postgres.NewFeedsRepo(db)
 	feedsService := service.NewFeedsService(log, feedsRepo)
-	articlesRepo := postgres.NewArticlesRepo(db)
-	articlesService := service.NewArticlesService(articlesRepo)
+	articlesRepo := postgres.NewArticlesRepo(log, db)
+	articlesService := service.NewArticlesService(articlesRepo, feedsRepo, log)
 
 	cliHandler := &CliHandler{
 		articlesService: articlesService,
@@ -114,8 +115,7 @@ func (cli *CliHandler) SetInterval() error {
 		// User message
 		return err
 	}
-	cli.writer = *writer
-	cli.writer.WriteError("heelo")
+	cli.writer = writer
 
 	timerInterval, err := cli.validateSetInterval()
 	if err != nil {
@@ -140,6 +140,12 @@ func (cli *CliHandler) SetWorkers() error {
 		// User message
 		return err
 	}
+	writer, err := rss.NewWriterSocket(urlSocket, cli.log)
+	if err != nil {
+		// User message
+		return err
+	}
+	cli.writer = writer
 
 	if err := cli.writer.WriteSetWorkers(numWorkers); err != nil {
 		// User message
@@ -214,9 +220,27 @@ func (cli *CliHandler) Delete() error {
 	return port.ErrCloseZeroExit
 }
 
-// Articles handles "articles --feed-name _ --num _" command
+// Articles handles "articles --feed-name feed --num n" command
 func (cli *CliHandler) Articles() error {
 	// Articles logic...
+	log := cli.log.With("op", "Articles")
+	name, num, err := cli.validateArticles()
+	if err != nil {
+		return err
+	}
+
+	articles, err := cli.articlesService.GetArticles(cli.ctx, name, num)
+	if err != nil {
+		log.Warn("error to get articles", "error", err)
+		return err
+	}
+
+	fmt.Printf("Feed: %s\n\n", name)
+	for i, article := range articles {
+		spaces := strings.Repeat(" ", len(fmt.Sprintf("%d. ", i+1)))
+		fmt.Printf("%d. [%s] %s\n%s%s\n\n", i+1, article.CreatedAt.Format("2006-01-02"), article.Title, spaces, article.Link)
+	}
+
 	return port.ErrCloseZeroExit
 }
 

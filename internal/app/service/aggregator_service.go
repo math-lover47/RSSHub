@@ -1,10 +1,6 @@
 package service
 
 import (
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log/slog"
@@ -12,6 +8,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 )
 
 const (
@@ -302,7 +303,7 @@ func (as *AggregatorService) SetInterval(timerInteval time.Duration) {
 	fmt.Printf("Interval of fetching feeds changed from %f minutes to %f minutes\n", oldVal, newVal)
 
 	// Dev message
-	log.Info("Interval of fetching feeds changed", "from", oldVal, "to", newVal, "")
+	log.Info("Interval of fetching feeds changed", "from", oldVal, "to", newVal)
 }
 
 func (as *AggregatorService) GetInterval() time.Duration {

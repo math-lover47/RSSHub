@@ -1,11 +1,13 @@
 package postgres
 
 import (
-	"RSSHub/internal/models"
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
+
+	"RSSHub/internal/models"
 
 	"github.com/jackc/pgx/v4"
 	"github.com/jackc/pgx/v4/pgxpool"
@@ -14,10 +16,15 @@ import (
 type ArticlesRepo struct {
 	Pool *pgxpool.Pool
 	Ctx  context.Context
+	log  *slog.Logger
 }
 
-func NewArticlesRepo(db *DB) *ArticlesRepo {
-	return &ArticlesRepo{Pool: db.Pool, Ctx: db.Ctx}
+func NewArticlesRepo(log *slog.Logger, db *DB) *ArticlesRepo {
+	return &ArticlesRepo{
+		Pool: db.Pool,
+		Ctx:  db.Ctx,
+		log:  log.With("repo", "ArticlesRepo"),
+	}
 }
 
 // Create save article in db
@@ -126,47 +133,42 @@ func (fr *ArticlesRepo) GetByLink(ctx context.Context, link string) (*models.Art
 	return article, nil
 }
 
-// GetByFeedName return last n articles for given feed name
-func (fr *ArticlesRepo) GetByFeedName(ctx context.Context, feedName string, limit int) ([]*models.Article, error) {
-	query := `SELECT 
-				a.created_at, 
-				a.updated_at, 
-				a.title, 
-				a.link, 
-				a.published_at, 
-				a.description, 
-				a.feed_id
-			  FROM 
-			  	articles a
-			  JOIN feeds f ON a.feed_id = f.id 
-			  WHERE 
-			  	f.name = $1
-			  ORDER BY 
-			  	a.published_at DESC
-			  LIMIT $2`
-
-	rows, err := fr.Pool.Query(ctx, query, feedName, limit)
+func (fr *ArticlesRepo) GetByFeedId(ctx context.Context, feedId string, num int) ([]models.Article, error) {
+	log := fr.log.With("op", "GetByFeedId")
+	q := `SELECT
+ id,
+ created_at,
+ updated_at,
+ title,
+ link,
+ published_at,
+ description
+FROM articles
+WHERE feed_id = $1
+ORDER BY created_at DESC 
+LIMIT $2
+;
+`
+	articles := make([]models.Article, 0)
+	row, err := fr.Pool.Query(ctx, q, feedId, num)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get articles by feed name: %w", err)
+		return []models.Article{}, err
 	}
-	defer rows.Close()
-	var articles []*models.Article
-
-	for rows.Next() {
-		article := &models.Article{}
-		if err := rows.Scan(
+	for row.Next() {
+		article := models.Article{}
+		err := row.Scan(&article.ID,
 			&article.CreatedAt,
 			&article.UpdatedAt,
 			&article.Title,
 			&article.Link,
 			&article.PublishedAt,
-			&article.Description,
-			&article.FeedID,
-		); err != nil {
-			return nil, err
+			&article.Description)
+		if err != nil {
+			log.Warn("cannot scan", "error", err)
+			continue
 		}
 		articles = append(articles, article)
-	}
 
+	}
 	return articles, nil
 }

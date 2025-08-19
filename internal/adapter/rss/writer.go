@@ -1,12 +1,13 @@
 package rss
 
 import (
-	"RSSHub/internal/models"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net"
 	"time"
+
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/models"
 )
 
 type WriterSocket struct {
@@ -17,7 +18,7 @@ type WriterSocket struct {
 func NewWriterSocket(url string, log *slog.Logger) (*WriterSocket, error) {
 	conn, err := net.Dial("unix", url)
 	if err != nil {
-		return nil, err
+		return nil, port.ErrRssIsNotRunning
 	}
 	return &WriterSocket{
 		conn: conn,
@@ -54,28 +55,5 @@ func (ws *WriterSocket) WriteSetWorkers(numWorkers int32) error {
 		// User message
 		return err
 	}
-	return nil
-}
-
-func (ws *WriterSocket) WriteError(message string, args ...interface{}) error {
-	log := ws.log.With("op", "WriteError")
-
-	if len(args)%2 != 0 {
-		return errors.New("incorrect arguments")
-	}
-	msg := models.Msg{
-		Type: "SERR",
-		Errors: models.ErrorMessage{
-			Message:   message,
-			Arguments: args,
-		},
-	}
-	if err := json.NewEncoder(ws.conn).Encode(msg); err != nil {
-		// Dev message
-		log.Warn("error with rss-error", "error", err)
-		// User message
-		return err
-	}
-	// ws.conn.Close()
 	return nil
 }

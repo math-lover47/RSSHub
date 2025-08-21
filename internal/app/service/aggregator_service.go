@@ -55,7 +55,6 @@ func NewAggregator(
 		mu:            &sync.Mutex{},
 		wg:            &sync.WaitGroup{},
 		log:           log.With("service", "aggregator"),
-		
 	}
 }
 
@@ -150,13 +149,12 @@ func (as *AggregatorService) worker() {
 		select {
 		case feed, ok := <-as.jobs:
 			if !ok {
-				slog.Info("i am closed")
 				return
 			}
 			as.processFeed(feed)
-			slog.Info("i did one work")
 		case <-as.close:
-			slog.Info("i am closed")
+			return
+		case <-as.ctx.Done():
 			return
 		}
 	}

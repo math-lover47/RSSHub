@@ -118,6 +118,7 @@ func (as *AggregatorService) Stop() error {
 
 	// Close the jobs channels
 	close(as.jobs)
+	close(as.close)
 
 	as.readerSocket.Stop()
 
@@ -231,8 +232,9 @@ func (as *AggregatorService) runFetchLoop() {
 func (as *AggregatorService) fetchFeeds() {
 	log := as.log.With("op", "fetchFeeds")
 	numWorkers := atomic.LoadInt32(&as.numWorkers)
-
-	feeds, err := as.feedsRepo.GetNOldest(as.ctx, int(numWorkers)*2)
+	ctx, cancel := context.WithTimeout(as.ctx, time.Second * 5)
+	defer cancel()
+	feeds, err := as.feedsRepo.GetNOldest(ctx, int(numWorkers)*2)
 	if err != nil {
 		log.Warn("fetch feeds", "error", err)
 		return

@@ -1,8 +1,6 @@
 package rss
 
 import (
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/models"
 	"context"
 	"encoding/json"
 	"log"
@@ -10,6 +8,9 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/models"
 )
 
 const (

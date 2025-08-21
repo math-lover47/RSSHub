@@ -1,8 +1,6 @@
 package main
 
 import (
-	"RSSHub/internal/adapter/cli"
-	"RSSHub/internal/app/port"
 	"context"
 	"errors"
 	"log"
@@ -10,6 +8,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"RSSHub/internal/adapter/cli"
+	"RSSHub/internal/app/port"
 )
 
 func main() {

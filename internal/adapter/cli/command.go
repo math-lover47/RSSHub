@@ -1,11 +1,6 @@
 package cli
 
 import (
-	"RSSHub/internal/adapter/postgres"
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/app/service"
-	"RSSHub/internal/config"
 	"context"
 	"flag"
 	"fmt"
@@ -13,6 +8,12 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"RSSHub/internal/adapter/postgres"
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/app/service"
+	"RSSHub/internal/config"
 )
 
 type CliHandler struct {

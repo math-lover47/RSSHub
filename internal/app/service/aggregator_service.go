@@ -1,10 +1,6 @@
 package service
 
 import (
-	"RSSHub/internal/adapter/rss"
-	"RSSHub/internal/app/port"
-	"RSSHub/internal/config"
-	"RSSHub/internal/models"
 	"context"
 	"fmt"
 	"log/slog"
@@ -12,6 +8,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"RSSHub/internal/adapter/rss"
+	"RSSHub/internal/app/port"
+	"RSSHub/internal/config"
+	"RSSHub/internal/models"
 )
 
 const (
@@ -231,7 +232,7 @@ func (as *AggregatorService) runFetchLoop() {
 func (as *AggregatorService) fetchFeeds() {
 	log := as.log.With("op", "fetchFeeds")
 	numWorkers := atomic.LoadInt32(&as.numWorkers)
-	ctx, cancel := context.WithTimeout(as.ctx, time.Second * 5)
+	ctx, cancel := context.WithTimeout(as.ctx, time.Second*5)
 	defer cancel()
 	feeds, err := as.feedsRepo.GetNOldest(ctx, int(numWorkers)*2)
 	if err != nil {

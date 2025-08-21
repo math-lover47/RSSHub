@@ -1,9 +1,10 @@
 package port
 
 import (
-	"RSSHub/internal/models"
 	"context"
 	"errors"
+
+	"RSSHub/internal/models"
 )
 
 var ErrNoFeed = errors.New("feed doesn't exist")

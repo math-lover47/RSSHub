@@ -118,7 +118,6 @@ func (as *AggregatorService) Stop() error {
 
 	// Close the jobs channels
 	close(as.jobs)
-	close(as.close)
 
 	as.readerSocket.Stop()
 

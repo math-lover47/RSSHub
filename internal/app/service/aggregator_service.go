@@ -69,7 +69,7 @@ func (as *AggregatorService) Run(ctx context.Context) error {
 	// initialize Aggregator params for worker pool
 	as.ctx, as.cancel = context.WithCancel(ctx)
 	as.jobs = make(chan *models.Feed, jobsSize)
-	as.close = make(chan struct{})
+	as.close = make(chan struct{}, 1000)
 	as.ticker = time.NewTicker(as.timerInterval)
 
 	// run worker pool
